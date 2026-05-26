@@ -95,6 +95,17 @@ function setupDatabase() {
       notifications_sent INTEGER DEFAULT 0,
       FOREIGN KEY (patient_id) REFERENCES patients(id)
     );
+
+    CREATE TABLE IF NOT EXISTS photos (
+      id TEXT PRIMARY KEY,
+      patient_id TEXT NOT NULL,
+      image_url TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      context_keywords TEXT NOT NULL DEFAULT '[]',
+      is_crisis_approved INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER DEFAULT (unixepoch()),
+      FOREIGN KEY (patient_id) REFERENCES patients(id)
+    );
   `);
 
   // Migrations — add columns that may not exist in older DBs
@@ -105,6 +116,8 @@ function setupDatabase() {
   try { database.exec(`ALTER TABLE sos_events ADD COLUMN resolved_at INTEGER`); } catch {}
   try { database.exec(`ALTER TABLE location_breaches ADD COLUMN resolved_at INTEGER`); } catch {}
   try { database.exec(`ALTER TABLE patients ADD COLUMN last_safe_at INTEGER DEFAULT 0`); } catch {}
+  try { database.exec(`ALTER TABLE conversations ADD COLUMN stimulation_photo_id TEXT`); } catch {}
+  try { database.exec(`ALTER TABLE patient_context ADD COLUMN home_cards TEXT`); } catch {}
 
   // Seed default demo patient if not exists
   const existing = database.prepare('SELECT id FROM patients WHERE id = ?').get('demo-patient-1');
