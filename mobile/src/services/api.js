@@ -226,3 +226,46 @@ export async function getLocationStatus(patientId) {
   const response = await apiClient.get(`/location/status/${patientId}`);
   return response.data;
 }
+
+// ── Photos / Reminiscence Album ───────────────────────────────────────────────
+
+export async function getPhotos(patientId) {
+  const response = await apiClient.get(`/photos/${patientId}`);
+  return response.data;
+}
+
+export async function getCrisisPhotos(patientId) {
+  const response = await apiClient.get(`/photos/${patientId}/crisis`);
+  return response.data;
+}
+
+export async function uploadPhoto(patientId, formData) {
+  const response = await apiClient.post(`/photos/${patientId}`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  });
+  return response.data;
+}
+
+export async function updatePhoto(patientId, photoId, updates) {
+  const response = await apiClient.patch(`/photos/${patientId}/${photoId}`, updates);
+  return response.data;
+}
+
+export async function deletePhoto(patientId, photoId) {
+  const response = await apiClient.delete(`/photos/${patientId}/${photoId}`);
+  return response.data;
+}
+
+export async function clearConversations(patientId) {
+  const response = await apiClient.delete(`/conversations/${patientId}`);
+  return response.data;
+}
+
+export async function clearAlerts(patientId) {
+  await Promise.all([
+    apiClient.delete(`/sos/alerts?patientId=${patientId}`),
+    apiClient.delete(`/location/breaches?patientId=${patientId}`),
+  ]);
+  return { success: true };
+}
