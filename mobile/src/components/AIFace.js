@@ -4,9 +4,9 @@ import { colors } from '../constants/colors';
 
 const STATE_CONFIG = {
   idle:       { iris: colors.primary,   squintY: 1,    glowColor: colors.primary   },
-  listening:  { iris: '#52D4C0',        squintY: 1.08, glowColor: '#52D4C0'        },
+  listening:  { iris: '#52D4C0',        squintY: 0.88, glowColor: '#52D4C0'        },
   processing: { iris: '#9B72E8',        squintY: 0.42, glowColor: '#9B72E8'        },
-  speaking:   { iris: colors.secondary, squintY: 1,    glowColor: colors.secondary },
+  speaking:   { iris: colors.secondary, squintY: 0.94, glowColor: colors.secondary },
 };
 
 function Eye({ scaleY, glowOpacity, glowColor, irisColor, irisScale, pupilX, pupilY, eyeSize, irisSize, pupilSize }) {
@@ -188,15 +188,17 @@ export default function AIFace({ micState = 'idle', mini = false }) {
     }
 
     if (micState === 'listening') {
-      trackingRef.current = true;
+      trackingRef.current = false;
       Animated.parallel([
-        Animated.timing(leftScaleY,  { toValue: cfg.squintY, duration: 240, useNativeDriver: true }),
-        Animated.timing(rightScaleY, { toValue: cfg.squintY, duration: 240, useNativeDriver: true }),
-        Animated.timing(glowOpacity, { toValue: 0.28,        duration: 360, useNativeDriver: true }),
+        Animated.timing(leftScaleY,  { toValue: cfg.squintY,        duration: 240, useNativeDriver: true }),
+        Animated.timing(rightScaleY, { toValue: cfg.squintY,        duration: 240, useNativeDriver: true }),
+        Animated.timing(glowOpacity, { toValue: 0.28,               duration: 360, useNativeDriver: true }),
+        Animated.timing(pupilX,      { toValue: 0,                  duration: 300, useNativeDriver: true }),
+        Animated.timing(pupilY,      { toValue: mini ? -1.5 : -2.5, duration: 300, useNativeDriver: true }),
       ]).start();
       loopRef.current = Animated.loop(Animated.sequence([
-        Animated.timing(irisScale, { toValue: 1.12, duration: 500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(irisScale, { toValue: 0.92, duration: 500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(irisScale, { toValue: 1.1, duration: 500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(irisScale, { toValue: 0.94, duration: 500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]));
       loopRef.current.start();
       const blink = () => { blinkRef.current = setTimeout(() => doBlink(blink), 2200 + Math.random() * 2000); };
@@ -223,12 +225,14 @@ export default function AIFace({ micState = 'idle', mini = false }) {
     }
 
     if (micState === 'speaking') {
-      trackingRef.current = true;
+      trackingRef.current = false;
       Animated.parallel([
-        Animated.timing(leftScaleY,  { toValue: 1,    duration: 220, useNativeDriver: true }),
-        Animated.timing(rightScaleY, { toValue: 1,    duration: 220, useNativeDriver: true }),
-        Animated.timing(irisScale,   { toValue: 1,    duration: 220, useNativeDriver: true }),
-        Animated.timing(glowOpacity, { toValue: 0.22, duration: 300, useNativeDriver: true }),
+        Animated.timing(leftScaleY,  { toValue: cfg.squintY, duration: 220, useNativeDriver: true }),
+        Animated.timing(rightScaleY, { toValue: cfg.squintY, duration: 220, useNativeDriver: true }),
+        Animated.timing(irisScale,   { toValue: 1,           duration: 220, useNativeDriver: true }),
+        Animated.timing(glowOpacity, { toValue: 0.22,        duration: 300, useNativeDriver: true }),
+        Animated.timing(pupilX,      { toValue: 0,           duration: 300, useNativeDriver: true }),
+        Animated.timing(pupilY,      { toValue: 0,           duration: 300, useNativeDriver: true }),
       ]).start();
       loopRef.current = Animated.loop(Animated.sequence([
         Animated.timing(irisScale, { toValue: 1.06, duration: 400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),

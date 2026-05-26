@@ -11,12 +11,14 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  Switch,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../../context/AppContext';
 import { colors } from '../../constants/colors';
 import { getContext, updateContext } from '../../services/api';
+import AlbumScreen from './AlbumScreen';
 
 // Section label above each card group
 function SectionLabel({ title, icon }) {
@@ -50,6 +52,25 @@ function CardField({ label, children }) {
       {!!label && <Text style={styles.cardFieldLabel}>{label}</Text>}
       {children}
     </View>
+  );
+}
+
+// Focused-aware text input
+function FocusInput({ style, multiline, ...props }) {
+  const [focused, setFocused] = React.useState(false);
+  return (
+    <TextInput
+      {...props}
+      style={[
+        styles.cardInput,
+        multiline && styles.cardTextArea,
+        focused && styles.cardInputFocused,
+        style,
+      ]}
+      multiline={multiline}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    />
   );
 }
 
@@ -116,39 +137,39 @@ function FamilyMemberRow({ member, onRemove, index }) {
 function AddFamilyRow({ onAdd }) {
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
+  const canAdd = name.trim().length > 0 && relation.trim().length > 0;
   const handleAdd = () => {
-    if (name.trim() && relation.trim()) {
-      onAdd({ name: name.trim(), relation: relation.trim() });
-      setName(''); setRelation('');
-    }
+    if (!canAdd) return;
+    onAdd({ name: name.trim(), relation: relation.trim() });
+    setName('');
+    setRelation('');
   };
   return (
-    <View style={styles.addFamilyRow}>
-      <View style={styles.addFamilyInputs}>
-        <TextInput
-          style={[styles.addInput, { flex: 2 }]}
-          value={name}
-          onChangeText={setName}
-          placeholder="Name"
-          placeholderTextColor={colors.textLight}
-          returnKeyType="next"
-        />
-        <TextInput
-          style={[styles.addInput, { flex: 1 }]}
-          value={relation}
-          onChangeText={setRelation}
-          placeholder="Relation"
-          placeholderTextColor={colors.textLight}
-          returnKeyType="done"
-          onSubmitEditing={handleAdd}
-        />
-      </View>
+    <View style={styles.addFamilyBlock}>
+      <TextInput
+        style={styles.addFamilyInput}
+        value={name}
+        onChangeText={setName}
+        placeholder="Name"
+        placeholderTextColor={colors.textLight}
+        returnKeyType="next"
+      />
+      <TextInput
+        style={styles.addFamilyInput}
+        value={relation}
+        onChangeText={setRelation}
+        placeholder="Role (e.g. Son, Daughter)"
+        placeholderTextColor={colors.textLight}
+        returnKeyType="done"
+        onSubmitEditing={handleAdd}
+      />
       <TouchableOpacity
         onPress={handleAdd}
-        disabled={!name.trim() || !relation.trim()}
-        style={[styles.addBtn, (!name.trim() || !relation.trim()) && styles.addBtnDisabled]}
+        activeOpacity={0.8}
+        style={[styles.addFamilyBtn, !canAdd && styles.addFamilyBtnDisabled]}
       >
-        <Text style={[styles.addBtnText, (!name.trim() || !relation.trim()) && styles.addBtnTextDisabled]}>Add</Text>
+        <Ionicons name="person-add-outline" size={16} color={canAdd ? colors.primary : colors.textLight} />
+        <Text style={[styles.addFamilyBtnText, !canAdd && { color: colors.textLight }]}>Add person</Text>
       </TouchableOpacity>
     </View>
   );
@@ -164,7 +185,17 @@ const DEFAULT_CONTEXT = {
   notes: '',
   favoriteSong: '',
   language: 'he',
+  homeCards: { medications: true, family: true, routine: true, notes: true },
 };
+
+const TABS = [
+  { key: 'identity', label: 'Identity', icon: 'person-outline' },
+  { key: 'routine',  label: 'Routine',  icon: 'time-outline' },
+  { key: 'family',   label: 'Relations', icon: 'people-outline' },
+  { key: 'ai',       label: 'AI',       icon: 'sparkles-outline' },
+  { key: 'display',  label: 'Display',  icon: 'eye-outline' },
+  { key: 'album',    label: 'Album',    icon: 'images-outline' },
+];
 
 export default function ContextScreen() {
   const { patientId } = useApp();
@@ -174,6 +205,7 @@ export default function ContextScreen() {
   const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [activeTab, setActiveTab] = useState('identity');
   const originalContextRef = useRef(null);
 
   useEffect(() => { loadContext(); }, [patientId]);
@@ -197,6 +229,7 @@ export default function ContextScreen() {
         notes: data.notes || '',
         favoriteSong: data.favoriteSong || '',
         language: data.language || 'he',
+        homeCards: data.homeCards || { medications: true, family: true, routine: true, notes: true },
       };
       setContext(normalized);
       originalContextRef.current = JSON.stringify(normalized);
@@ -228,6 +261,7 @@ export default function ContextScreen() {
         family: context.familyMembers,
         age: context.age ? parseInt(context.age, 10) : undefined,
         favoriteSong: context.favoriteSong || null,
+        homeCards: context.homeCards,
       });
       originalContextRef.current = JSON.stringify(context);
       setIsDirty(false);
@@ -260,227 +294,296 @@ export default function ContextScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={90}
       >
-        {/* Status pill strip */}
-        {(isDirty || saveSuccess || error) && (
-          <View style={styles.statusStrip}>
-            {isDirty && (
-              <View style={styles.dirtyBanner}>
-                <Ionicons name="ellipse" size={8} color="#B45309" />
-                <Text style={styles.dirtyBannerText}>Unsaved changes</Text>
-              </View>
+        {/* ── Profile hero ── */}
+        <LinearGradient
+          colors={colors.gradientHeader}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.profileHero}
+        >
+          <View style={styles.profileAvatar}>
+            <Ionicons name="person" size={26} color={colors.primaryDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.profileHeroName} numberOfLines={1}>
+              {context.name || 'Patient Profile'}
+            </Text>
+            {!!context.age && (
+              <Text style={styles.profileHeroSub}>Age {context.age}</Text>
             )}
-            {saveSuccess && (
-              <View style={styles.successBanner}>
-                <Ionicons name="checkmark-circle" size={14} color="#166534" />
-                <Text style={styles.successBannerText}>Saved</Text>
-              </View>
-            )}
-            {error && (
-              <View style={styles.errorBanner}>
-                <Ionicons name="warning-outline" size={14} color="#991B1B" />
-                <Text style={styles.errorBannerText}>{error}</Text>
-              </View>
-            )}
+          </View>
+          {/* Status badges */}
+          {isDirty && (
+            <View style={styles.heroBadgeDirty}>
+              <Text style={styles.heroBadgeText}>Unsaved</Text>
+            </View>
+          )}
+          {saveSuccess && (
+            <View style={styles.heroBadgeSaved}>
+              <Ionicons name="checkmark-circle" size={13} color="#166534" />
+              <Text style={[styles.heroBadgeText, { color: '#166534' }]}>Saved</Text>
+            </View>
+          )}
+        </LinearGradient>
+
+        {/* ── Tab bar ── */}
+        <View style={styles.tabBar}>
+          {TABS.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.tabItem, active && styles.tabItemActive]}
+                onPress={() => setActiveTab(tab.key)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={active ? tab.icon.replace('-outline', '') : tab.icon}
+                  size={16}
+                  color={active ? colors.primary : colors.textLight}
+                />
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Error banner */}
+        {error && (
+          <View style={styles.errorBanner}>
+            <Ionicons name="warning-outline" size={14} color="#991B1B" />
+            <Text style={styles.errorBannerText}>{error}</Text>
           </View>
         )}
 
+        {/* ── Album tab — bypasses outer ScrollView (has its own FlatList) ── */}
+        {activeTab === 'album' && <AlbumScreen />}
+
+        {/* ── All other tab content ── */}
         <ScrollView
-          style={styles.scroll}
+          style={[styles.scroll, activeTab === 'album' && { display: 'none' }]}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Profile Hero ── */}
-          <LinearGradient
-            colors={colors.gradientPrimary}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.profileHero}
-          >
-            <View style={styles.profileAvatar}>
-              <Ionicons name="person" size={28} color={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.profileHeroName} numberOfLines={1}>
-                {context.name || 'Patient Profile'}
+          {/* ── IDENTITY tab ── */}
+          {activeTab === 'identity' && (
+            <>
+              <SectionLabel title="Basic Information" icon="person-outline" />
+              <FormCard>
+                <CardField label="Full Name">
+                  <FocusInput
+                    value={context.name}
+                    onChangeText={(v) => updateField('name', v)}
+                    placeholder="Patient's full name"
+                    placeholderTextColor={colors.textLight}
+                    returnKeyType="next"
+                  />
+                </CardField>
+                <CardField label="Age">
+                  <FocusInput
+                    value={context.age}
+                    onChangeText={(v) => updateField('age', v)}
+                    placeholder="e.g. 78"
+                    placeholderTextColor={colors.textLight}
+                    keyboardType="numeric"
+                    returnKeyType="done"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Speaking Language" icon="globe-outline" />
+              <FormCard>
+                <TouchableOpacity
+                  style={styles.langRow}
+                  onPress={() => updateField('language', 'he')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.langRowText}>עברית — Hebrew</Text>
+                  {context.language === 'he' && (
+                    <Ionicons name="checkmark" size={18} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.langRow}
+                  onPress={() => updateField('language', 'en')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.langRowText}>English</Text>
+                  {context.language === 'en' && (
+                    <Ionicons name="checkmark" size={18} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+              </FormCard>
+              <Text style={styles.hint}>The AI assistant will speak in this language.</Text>
+
+              <SectionLabel title="Favorite Song" icon="musical-notes-outline" />
+              <FormCard>
+                <CardField label="Song name">
+                  <FocusInput
+                    value={context.favoriteSong}
+                    onChangeText={(v) => updateField('favoriteSong', v)}
+                    placeholder="e.g. Yesterday by The Beatles"
+                    placeholderTextColor={colors.textLight}
+                    returnKeyType="done"
+                  />
+                </CardField>
+              </FormCard>
+              <Text style={styles.hint}>Played automatically during SOS alerts.</Text>
+            </>
+          )}
+
+          {/* ── ROUTINE tab ── */}
+          {activeTab === 'routine' && (
+            <>
+              <SectionLabel title="Daily Routine" icon="time-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.dailyRoutine}
+                    onChangeText={(v) => updateField('dailyRoutine', v)}
+                    placeholder="Describe the patient's typical daily routine..."
+                    placeholderTextColor={colors.textLight}
+                    multiline
+                    numberOfLines={6}
+                    textAlignVertical="top"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Medications" icon="medical-outline" />
+              <FormCard>
+                {context.medications.length === 0 && (
+                  <View style={styles.emptyCardRow}>
+                    <Text style={styles.emptyCardText}>No medications added</Text>
+                  </View>
+                )}
+                {context.medications.map((med, index) => (
+                  <ListItemRow
+                    key={index}
+                    value={med}
+                    index={index}
+                    onRemove={(i) => updateField('medications', context.medications.filter((_, k) => k !== i))}
+                  />
+                ))}
+                <CardField>
+                  <AddItemRow
+                    placeholder="Add medication (e.g. Aricept 10mg daily)"
+                    onAdd={(v) => updateField('medications', [...context.medications, v])}
+                  />
+                </CardField>
+              </FormCard>
+            </>
+          )}
+
+          {/* ── FAMILY tab ── */}
+          {activeTab === 'family' && (
+            <>
+              <SectionLabel title="Relations" icon="people-outline" />
+              <FormCard>
+                {context.familyMembers.length === 0 && (
+                  <View style={styles.emptyCardRow}>
+                    <Text style={styles.emptyCardText}>No relations added yet</Text>
+                  </View>
+                )}
+                {context.familyMembers.map((member, index) => (
+                  <FamilyMemberRow
+                    key={index}
+                    member={member}
+                    index={index}
+                    onRemove={(i) => updateField('familyMembers', context.familyMembers.filter((_, k) => k !== i))}
+                  />
+                ))}
+                <AddFamilyRow
+                  onAdd={(v) => updateField('familyMembers', [...context.familyMembers, v])}
+                />
+              </FormCard>
+            </>
+          )}
+
+          {/* ── AI tab ── */}
+          {activeTab === 'ai' && (
+            <>
+              <SectionLabel title="Baseline Rules" icon="shield-checkmark-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.baselineRules}
+                    onChangeText={(v) => updateField('baselineRules', v)}
+                    placeholder="Rules for the AI assistant (e.g. always remind to drink water)..."
+                    placeholderTextColor={colors.textLight}
+                    multiline
+                    numberOfLines={5}
+                    textAlignVertical="top"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Additional Notes" icon="document-text-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.notes}
+                    onChangeText={(v) => updateField('notes', v)}
+                    placeholder="Any additional notes for the AI assistant..."
+                    placeholderTextColor={colors.textLight}
+                    multiline
+                    numberOfLines={4}
+                    textAlignVertical="top"
+                  />
+                </CardField>
+              </FormCard>
+            </>
+          )}
+
+          {/* ── DISPLAY tab ── */}
+          {activeTab === 'display' && (
+            <>
+              <SectionLabel title="Patient Home Screen" icon="phone-portrait-outline" />
+              <View style={styles.displayHint}>
+                <Ionicons name="information-circle-outline" size={15} color={colors.primary} />
+                <Text style={styles.displayHintText}>
+                  Choose which cards appear on {context.name || 'the patient'}'s home screen.
+                </Text>
+              </View>
+              <FormCard>
+                {[
+                  { key: 'medications', label: 'Medications', sub: 'Today\'s medication list', icon: 'medical-outline', color: colors.primary },
+                  { key: 'family',      label: 'Your Family',  sub: 'Family members & relations', icon: 'people-outline', color: colors.secondary },
+                  { key: 'routine',     label: 'Routine',      sub: 'Daily schedule summary',     icon: 'time-outline',   color: colors.amber },
+                  { key: 'notes',       label: 'Notes',        sub: 'Additional notes',           icon: 'document-text-outline', color: colors.textMuted },
+                ].map(({ key, label, sub, icon, color }) => {
+                  const enabled = context.homeCards?.[key] ?? true;
+                  return (
+                    <View key={key} style={styles.displayRow}>
+                      <View style={[styles.displayIconWrap, { backgroundColor: `${color}18` }]}>
+                        <Ionicons name={icon} size={18} color={color} />
+                      </View>
+                      <View style={styles.displayRowText}>
+                        <Text style={styles.displayRowLabel}>{label}</Text>
+                        <Text style={styles.displayRowSub}>{sub}</Text>
+                      </View>
+                      <Switch
+                        value={enabled}
+                        onValueChange={(val) =>
+                          updateField('homeCards', { ...context.homeCards, [key]: val })
+                        }
+                        trackColor={{ false: colors.borderLight, true: `${colors.primary}55` }}
+                        thumbColor={enabled ? colors.primary : colors.textLight}
+                      />
+                    </View>
+                  );
+                })}
+              </FormCard>
+              <Text style={styles.hint}>
+                Disabled cards are hidden but still used by the AI assistant.
               </Text>
-              {!!context.age && (
-                <Text style={styles.profileHeroSub}>Age {context.age}</Text>
-              )}
-            </View>
-          </LinearGradient>
+            </>
+          )}
 
-          {/* ── Basic Information ── */}
-          <SectionLabel title="Basic Information" icon="person-outline" />
-          <FormCard>
-            <CardField label="Full Name">
-              <TextInput
-                style={styles.cardInput}
-                value={context.name}
-                onChangeText={(v) => updateField('name', v)}
-                placeholder="Patient's full name"
-                placeholderTextColor={colors.textLight}
-                returnKeyType="next"
-              />
-            </CardField>
-            <CardField label="Age">
-              <TextInput
-                style={styles.cardInput}
-                value={context.age}
-                onChangeText={(v) => updateField('age', v)}
-                placeholder="e.g. 78"
-                placeholderTextColor={colors.textLight}
-                keyboardType="numeric"
-                returnKeyType="next"
-              />
-            </CardField>
-          </FormCard>
-
-          {/* ── Daily Routine ── */}
-          <SectionLabel title="Daily Routine" icon="time-outline" />
-          <FormCard>
-            <CardField>
-              <TextInput
-                style={[styles.cardInput, styles.cardTextArea]}
-                value={context.dailyRoutine}
-                onChangeText={(v) => updateField('dailyRoutine', v)}
-                placeholder="Describe the patient's typical daily routine..."
-                placeholderTextColor={colors.textLight}
-                multiline
-                numberOfLines={5}
-                textAlignVertical="top"
-              />
-            </CardField>
-          </FormCard>
-
-          {/* ── Medications ── */}
-          <SectionLabel title="Medications" icon="medical-outline" />
-          <FormCard>
-            {context.medications.length === 0 && (
-              <View style={styles.emptyCardRow}>
-                <Text style={styles.emptyCardText}>No medications added</Text>
-              </View>
-            )}
-            {context.medications.map((med, index) => (
-              <ListItemRow
-                key={index}
-                value={med}
-                index={index}
-                onRemove={(i) => updateField('medications', context.medications.filter((_, k) => k !== i))}
-              />
-            ))}
-            <CardField>
-              <AddItemRow
-                placeholder="Add medication (e.g. Aricept 10mg daily)"
-                onAdd={(v) => updateField('medications', [...context.medications, v])}
-              />
-            </CardField>
-          </FormCard>
-
-          {/* ── Family Members ── */}
-          <SectionLabel title="Family Members" icon="people-outline" />
-          <FormCard>
-            {context.familyMembers.length === 0 && (
-              <View style={styles.emptyCardRow}>
-                <Text style={styles.emptyCardText}>No family members added</Text>
-              </View>
-            )}
-            {context.familyMembers.map((member, index) => (
-              <FamilyMemberRow
-                key={index}
-                member={member}
-                index={index}
-                onRemove={(i) => updateField('familyMembers', context.familyMembers.filter((_, k) => k !== i))}
-              />
-            ))}
-            <CardField>
-              <AddFamilyRow
-                onAdd={(v) => updateField('familyMembers', [...context.familyMembers, v])}
-              />
-            </CardField>
-          </FormCard>
-
-          {/* ── Baseline Rules ── */}
-          <SectionLabel title="Baseline Rules" icon="shield-checkmark-outline" />
-          <FormCard>
-            <CardField>
-              <TextInput
-                style={[styles.cardInput, styles.cardTextArea]}
-                value={context.baselineRules}
-                onChangeText={(v) => updateField('baselineRules', v)}
-                placeholder="Rules for the AI assistant (e.g. always remind to drink water)..."
-                placeholderTextColor={colors.textLight}
-                multiline
-                numberOfLines={5}
-                textAlignVertical="top"
-              />
-            </CardField>
-          </FormCard>
-
-          {/* ── Language ── */}
-          <SectionLabel title="Speaking Language" icon="globe-outline" />
-          <FormCard>
-            <TouchableOpacity
-              style={styles.langRow}
-              onPress={() => updateField('language', 'he')}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.langRowText}>עברית — Hebrew</Text>
-              {context.language === 'he' && (
-                <Ionicons name="checkmark" size={18} color={colors.primary} />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.langRow}
-              onPress={() => updateField('language', 'en')}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.langRowText}>English</Text>
-              {context.language === 'en' && (
-                <Ionicons name="checkmark" size={18} color={colors.primary} />
-              )}
-            </TouchableOpacity>
-          </FormCard>
-          <Text style={styles.hint}>
-            The AI assistant will speak and respond in this language.
-          </Text>
-
-          {/* ── Favorite Song ── */}
-          <SectionLabel title="Favorite Song" icon="musical-notes-outline" />
-          <FormCard>
-            <CardField label="Song name">
-              <TextInput
-                style={styles.cardInput}
-                value={context.favoriteSong}
-                onChangeText={(v) => updateField('favoriteSong', v)}
-                placeholder="e.g. Yesterday by The Beatles"
-                placeholderTextColor={colors.textLight}
-                returnKeyType="next"
-              />
-            </CardField>
-          </FormCard>
-          <Text style={styles.hint}>
-            Played automatically when the patient triggers an SOS alert.
-          </Text>
-
-          {/* ── Additional Notes ── */}
-          <SectionLabel title="Additional Notes" icon="document-text-outline" />
-          <FormCard>
-            <CardField>
-              <TextInput
-                style={[styles.cardInput, styles.cardTextArea]}
-                value={context.notes}
-                onChangeText={(v) => updateField('notes', v)}
-                placeholder="Any additional notes for the AI assistant..."
-                placeholderTextColor={colors.textLight}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-              />
-            </CardField>
-          </FormCard>
-
-          {/* ── Save Button ── */}
+          {/* ── Save Button (all tabs) ── */}
           <TouchableOpacity
             onPress={handleSave}
             disabled={!isDirty || saving}
@@ -507,7 +610,7 @@ export default function ContextScreen() {
             )}
           </TouchableOpacity>
 
-          <View style={{ height: 48 }} />
+          <View style={{ height: 32 }} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -519,40 +622,6 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   loadingText: { marginTop: 12, fontSize: 17, color: colors.textMuted },
 
-  // Status pill strip
-  statusStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 4,
-    justifyContent: 'center',
-  },
-  dirtyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  dirtyBannerText: { fontSize: 12, color: '#92400E', fontWeight: '600' },
-  successBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#DCFCE7',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  successBannerText: { fontSize: 12, color: '#166534', fontWeight: '600' },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -566,43 +635,90 @@ const styles = StyleSheet.create({
   },
   errorBannerText: { fontSize: 12, color: '#991B1B', fontWeight: '500' },
 
-  // Profile hero card
+  // Profile hero
   profileHero: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    borderRadius: 22,
-    padding: 18,
-    marginBottom: 4,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 5,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   profileAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: 'rgba(255,255,255,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   profileHeroName: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
     color: colors.white,
     letterSpacing: 0.2,
   },
   profileHeroSub: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 2,
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.75)',
+    marginTop: 1,
     fontWeight: '500',
+  },
+  heroBadgeDirty: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  heroBadgeSaved: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  heroBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+
+  // Tab bar
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: colors.primaryLight,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingHorizontal: 4,
+    paddingTop: 4,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    gap: 3,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    borderRadius: 8,
+  },
+  tabItemActive: {
+    borderBottomColor: colors.primary,
+    backgroundColor: 'rgba(58,123,213,0.08)',
+  },
+  tabLabel: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: colors.textMuted,
+    letterSpacing: 0.1,
+  },
+  tabLabelActive: {
+    color: colors.primaryDark,
+    fontWeight: '800',
   },
 
   scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingTop: 12 },
+  scrollContent: { padding: 16, paddingTop: 8 },
 
   // Section labels
   sectionLabel: {
@@ -656,6 +772,11 @@ const styles = StyleSheet.create({
     padding: 0,
     backgroundColor: 'transparent',
   },
+  cardInputFocused: {
+    borderBottomWidth: 2,
+    borderBottomColor: colors.primary,
+    paddingBottom: 4,
+  },
   cardTextArea: {
     minHeight: 100,
     paddingTop: 2,
@@ -702,24 +823,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  // Add item row (inside card)
+  // Add medication row (inside card)
   addRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  addFamilyRow: {
-    gap: 8,
-  },
-  addFamilyInputs: {
-    flexDirection: 'row',
     gap: 8,
   },
   addInput: {
     flex: 1,
     fontSize: 15,
     color: colors.text,
-    padding: 0,
+    paddingVertical: 8,
     backgroundColor: 'transparent',
   },
   addBtn: {
@@ -735,6 +849,41 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   addBtnTextDisabled: { color: colors.textLight },
+
+  // Add family/relations block
+  addFamilyBlock: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  addFamilyInput: {
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.text,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  addFamilyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.primaryLight,
+    borderRadius: 12,
+    paddingVertical: 10,
+    marginTop: 2,
+  },
+  addFamilyBtnDisabled: {
+    backgroundColor: colors.borderLight,
+  },
+  addFamilyBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.primary,
+  },
 
   // Language selector rows (iOS-style list)
   langRow: {
@@ -757,6 +906,41 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     lineHeight: 18,
   },
+
+  // Display tab
+  displayHint: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: colors.primaryLight,
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  displayHintText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.primaryDark,
+    lineHeight: 19,
+  },
+  displayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  displayIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  displayRowText: { flex: 1 },
+  displayRowLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
+  displayRowSub: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
 
   // Save button
   saveWrapper: {

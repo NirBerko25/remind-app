@@ -37,10 +37,12 @@ router.get('/:patientId', (req, res) => {
     let family = null;
     let medications = null;
     let emergencyContacts = null;
+    let homeCards = null;
 
     try { family = context.family ? JSON.parse(context.family) : null; } catch { family = context.family; }
     try { medications = context.medications ? JSON.parse(context.medications) : null; } catch { medications = context.medications; }
     try { emergencyContacts = context.emergency_contacts ? JSON.parse(context.emergency_contacts) : null; } catch { emergencyContacts = context.emergency_contacts; }
+    try { homeCards = context.home_cards ? JSON.parse(context.home_cards) : null; } catch { homeCards = null; }
 
     return res.json({
       patientId: context.patient_id,
@@ -55,6 +57,7 @@ router.get('/:patientId', (req, res) => {
       notes: context.notes,
       favoriteSong: context.favorite_song || null,
       language: context.language || 'he',
+      homeCards,
     });
   } catch (err) {
     console.error('[Context] GET Error:', err.message);
@@ -78,6 +81,7 @@ router.put('/:patientId', (req, res) => {
       notes,
       favoriteSong,
       language,
+      homeCards,
     } = req.body;
 
     const db = getDb();
@@ -92,6 +96,7 @@ router.put('/:patientId', (req, res) => {
     const familyStr = family !== undefined ? JSON.stringify(family) : null;
     const medicationsStr = medications !== undefined ? JSON.stringify(medications) : null;
     const emergencyContactsStr = emergencyContacts !== undefined ? JSON.stringify(emergencyContacts) : null;
+    const homeCardsStr = homeCards !== undefined ? JSON.stringify(homeCards) : null;
 
     // Upsert context
     const existing = db.prepare('SELECT patient_id FROM patient_context WHERE patient_id = ?').get(patientId);
@@ -109,25 +114,26 @@ router.put('/:patientId', (req, res) => {
           baseline_rules = COALESCE(?, baseline_rules),
           notes = COALESCE(?, notes),
           favorite_song = COALESCE(?, favorite_song),
-          language = COALESCE(?, language)
+          language = COALESCE(?, language),
+          home_cards = COALESCE(?, home_cards)
         WHERE patient_id = ?
       `).run(
         name ?? null, age ?? null, familyStr,
         dailyRoutine ?? null, medicationsStr, address ?? null,
         emergencyContactsStr, baselineRules ?? null, notes ?? null,
-        favoriteSong ?? null, language ?? null, patientId
+        favoriteSong ?? null, language ?? null, homeCardsStr, patientId
       );
     } else {
       db.prepare(`
         INSERT INTO patient_context (
           patient_id, name, age, family, daily_routine,
-          medications, address, emergency_contacts, baseline_rules, notes, favorite_song, language
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          medications, address, emergency_contacts, baseline_rules, notes, favorite_song, language, home_cards
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         patientId, name ?? null, age ?? null, familyStr,
         dailyRoutine ?? null, medicationsStr, address ?? null,
         emergencyContactsStr, baselineRules ?? null, notes ?? null,
-        favoriteSong ?? null, language ?? 'he'
+        favoriteSong ?? null, language ?? 'he', homeCardsStr
       );
     }
 
