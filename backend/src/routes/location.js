@@ -130,4 +130,18 @@ router.patch('/breaches/:id/resolve', (req, res) => {
   }
 });
 
+// DELETE /api/location/breaches?patientId=xxx — clear all breach history for a patient
+router.delete('/breaches', (req, res) => {
+  try {
+    const { patientId } = req.query;
+    if (!patientId) return res.status(400).json({ error: 'patientId is required' });
+    const db = getDb();
+    const { changes } = db.prepare('DELETE FROM location_breaches WHERE patient_id = ?').run(patientId);
+    return res.json({ success: true, deleted: changes });
+  } catch (err) {
+    console.error('[Location] Clear error:', err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 module.exports = router;
