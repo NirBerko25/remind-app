@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 const { setupDatabase } = require('./db/database');
 
 // Route imports
@@ -15,6 +16,7 @@ const devicesRouter = require('./routes/devices');
 const songRouter = require('./routes/song');
 const safezonesRouter = require('./routes/safezones');
 const locationRouter = require('./routes/location');
+const photosRouter = require('./routes/photos');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -22,6 +24,7 @@ const PORT = process.env.PORT || 3000;
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // Health check
 app.get('/health', (req, res) => {
@@ -39,6 +42,7 @@ app.use('/api/devices', devicesRouter);
 app.use('/api/song', songRouter);
 app.use('/api/safezones', safezonesRouter);
 app.use('/api/location', locationRouter);
+app.use('/api/photos', photosRouter);
 
 // 404 handler
 app.use((req, res) => {

@@ -483,6 +483,31 @@ export default function SafeZonesScreen() {
         {/* Panel handle */}
         <View style={styles.panelHandle} />
 
+        {/* Hero strip */}
+        <LinearGradient
+          colors={colors.gradientHeader}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.panelHero}
+        >
+          <View style={styles.panelHeroAvatar}>
+            <Ionicons name="map" size={18} color={colors.primaryDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.panelHeroName}>{fetchedPatientName}</Text>
+            <Text style={styles.panelHeroSub}>
+              {zones.length > 0
+                ? `${zones.length} safe zone${zones.length !== 1 ? 's' : ''} configured`
+                : 'No safe zones yet'}
+            </Text>
+          </View>
+          {zones.length > 0 && (
+            <View style={styles.panelHeroBadge}>
+              <Text style={styles.panelHeroBadgeText}>{zones.length}</Text>
+            </View>
+          )}
+        </LinearGradient>
+
         {drawMode === DRAW_MODES.NONE ? (
           <View style={styles.addButtons}>
             <TouchableOpacity style={styles.addBtnWrap} onPress={startPinMode} activeOpacity={0.85}>
@@ -499,29 +524,33 @@ export default function SafeZonesScreen() {
             </TouchableOpacity>
           </View>
         ) : drawMode === DRAW_MODES.PIN ? (
-          <TouchableOpacity
-            style={[styles.addBtnWrap, !pendingPin && styles.addBtnDisabled]}
-            onPress={confirmPin}
-            disabled={!pendingPin}
-            activeOpacity={0.8}
-          >
-            <LinearGradient colors={colors.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.addBtn}>
-              <Ionicons name="checkmark-circle" size={16} color={colors.white} />
-              <Text style={styles.addBtnText}>Confirm Pin Location</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+          <View style={{ paddingHorizontal: 16 }}>
+            <TouchableOpacity
+              style={[styles.addBtnWrap, !pendingPin && styles.addBtnDisabled]}
+              onPress={confirmPin}
+              disabled={!pendingPin}
+              activeOpacity={0.8}
+            >
+              <LinearGradient colors={colors.gradientPrimary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.addBtn}>
+                <Ionicons name="checkmark-circle" size={16} color={colors.white} />
+                <Text style={styles.addBtnText}>Confirm Pin Location</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
         ) : (
-          <TouchableOpacity
-            style={[styles.addBtnWrap, polygonVertices.length < 3 && styles.addBtnDisabled]}
-            onPress={closePolygon}
-            disabled={polygonVertices.length < 3}
-            activeOpacity={0.8}
-          >
-            <LinearGradient colors={colors.gradientSuccess} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.addBtn}>
-              <Ionicons name="checkmark-circle" size={16} color={colors.white} />
-              <Text style={styles.addBtnText}>Close Shape ({polygonVertices.length} pts)</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+          <View style={{ paddingHorizontal: 16 }}>
+            <TouchableOpacity
+              style={[styles.addBtnWrap, polygonVertices.length < 3 && styles.addBtnDisabled]}
+              onPress={closePolygon}
+              disabled={polygonVertices.length < 3}
+              activeOpacity={0.8}
+            >
+              <LinearGradient colors={colors.gradientSuccess} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.addBtn}>
+                <Ionicons name="checkmark-circle" size={16} color={colors.white} />
+                <Text style={styles.addBtnText}>Close Shape ({polygonVertices.length} pts)</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
         )}
 
         {loading ? (
@@ -747,14 +776,14 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 10,
-    paddingHorizontal: 16,
     paddingBottom: 10,
-    maxHeight: 260,
+    maxHeight: 300,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
     elevation: 12,
+    overflow: 'hidden',
   },
   panelHandle: {
     width: 36,
@@ -762,11 +791,55 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: colors.borderLight,
     alignSelf: 'center',
-    marginBottom: 14,
+    marginBottom: 10,
+  },
+
+  // Panel hero
+  panelHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 10,
+  },
+  panelHeroAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  panelHeroName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  panelHeroSub: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.7)',
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  panelHeroBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  panelHeroBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#fff',
   },
 
   // Add buttons
-  addButtons: { flexDirection: 'row', gap: 10 },
+  addButtons: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
   addBtnWrap: { flex: 1 },
   addBtn: {
     flexDirection: 'row',
@@ -781,11 +854,11 @@ const styles = StyleSheet.create({
   addBtnText: { color: colors.white, fontWeight: '700', fontSize: 14 },
 
   // Empty state
-  emptyWrap: { alignItems: 'center', paddingVertical: 16, gap: 8 },
+  emptyWrap: { alignItems: 'center', paddingVertical: 16, gap: 8, paddingHorizontal: 16 },
   emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 20 },
 
   // Zone list
-  zoneList: { marginTop: 12 },
+  zoneList: { marginTop: 4, paddingHorizontal: 16 },
   zoneRow: {
     flexDirection: 'row',
     alignItems: 'center',

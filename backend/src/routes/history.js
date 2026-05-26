@@ -152,4 +152,31 @@ router.get('/:patientId', (req, res) => {
   }
 });
 
+// DELETE /api/conversations/:patientId — clear all conversation history for a patient
+router.delete('/:patientId', (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const db = getDb();
+
+    const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
+    if (!patient) {
+      return res.status(404).json({ error: 'Patient not found' });
+    }
+
+    const conversations = db.prepare('SELECT id FROM conversations WHERE patient_id = ?').all(patientId);
+    const ids = conversations.map(c => c.id);
+
+    if (ids.length > 0) {
+      const placeholders = ids.map(() => '?').join(',');
+      db.prepare(`DELETE FROM messages WHERE conversation_id IN (${placeholders})`).run(...ids);
+      db.prepare(`DELETE FROM conversations WHERE patient_id = ?`).run(patientId);
+    }
+
+    return res.json({ success: true, deleted: ids.length });
+  } catch (err) {
+    console.error('[History] Clear error:', err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 module.exports = router;

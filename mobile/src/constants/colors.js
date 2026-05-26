@@ -1,8 +1,10 @@
 export const colors = {
-  // Primary — soft cornflower blue (calm, trustworthy)
+  // Primary — vibrant cornflower blue
   primary: '#3A7BD5',
-  primaryDark: '#2860B8',
-  primaryLight: '#EAF2FC',
+  primaryDark: '#1E4FA8',
+  primaryDeep: '#162D6E',
+  primaryLight: '#E8F0FD',
+  primaryMid: '#5B94E0',
 
   // Secondary — sage green (health, calm)
   secondary: '#52A882',
@@ -17,9 +19,9 @@ export const colors = {
   amberLight: '#FEF3E2',
 
   // Surfaces
-  background: '#F4F7FC',
+  background: '#F0F4FB',
   surface: '#FFFFFF',
-  surfaceAlt: '#F8FAFD',
+  surfaceAlt: '#F6F9FF',
   card: '#FFFFFF',
 
   // Text
@@ -28,16 +30,18 @@ export const colors = {
   textLight: '#A8B6C5',
 
   // Borders
-  border: '#DDE5F0',
-  borderLight: '#ECF0F7',
+  border: '#D8E4F2',
+  borderLight: '#EBF1FA',
 
   // Misc
   white: '#FFFFFF',
-  overlay: 'rgba(10, 20, 40, 0.5)',
+  overlay: 'rgba(10, 20, 40, 0.55)',
 
   // Gradients (as arrays for LinearGradient)
   gradientPrimary: ['#3A7BD5', '#6699E8'],
+  gradientDeep: ['#162D6E', '#1E4FA8', '#3A7BD5'],
+  gradientHeader: ['#162D6E', '#1E4FA8', '#3A7BD5'],
+  gradientCard: ['#EEF4FD', '#F6F9FF'],
   gradientDanger: ['#D9534F', '#C0392B'],
   gradientSuccess: ['#52A882', '#3D9168'],
-  gradientHeader: ['#1E4FA8', '#3A7BD5', '#6699E8'],
 };

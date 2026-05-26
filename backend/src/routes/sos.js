@@ -122,4 +122,18 @@ router.patch('/alerts/:id/resolve', (req, res) => {
   }
 });
 
+// DELETE /api/sos/alerts?patientId=xxx — clear all SOS history for a patient
+router.delete('/alerts', (req, res) => {
+  try {
+    const { patientId } = req.query;
+    if (!patientId) return res.status(400).json({ error: 'patientId is required' });
+    const db = getDb();
+    const { changes } = db.prepare('DELETE FROM sos_events WHERE patient_id = ?').run(patientId);
+    return res.json({ success: true, deleted: changes });
+  } catch (err) {
+    console.error('[SOS] Clear error:', err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 module.exports = router;

@@ -11,6 +11,7 @@ import {
   StatusBar,
   Animated,
   Easing,
+  Image,
 } from 'react-native';
 import { Audio } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -22,8 +23,9 @@ import VoiceButton from '../../components/VoiceButton';
 import SOSButton from '../../components/SOSButton';
 import ConversationBubble from '../../components/ConversationBubble';
 import LocationStatusBanner from '../../components/LocationStatusBanner';
+import CrisisCarousel from '../../components/CrisisCarousel';
 import AIFace from '../../components/AIFace';
-import { sendMessage, transcribeAudio, triggerSOS, getContext, searchSong, getSafeZones, reportLocationBreach, reportLocationSafe } from '../../services/api';
+import { sendMessage, transcribeAudio, triggerSOS, getContext, searchSong, getSafeZones, reportLocationBreach, reportLocationSafe, getCrisisPhotos, getPhotos } from '../../services/api';
 import { speakText, stopSpeaking, warmUpSpeech } from '../../services/speech';
 import { API_BASE_URL } from '../../constants/config';
 import { startGeofencing, stopGeofencing, updateZonesCache, isInsideZone } from '../../services/geofencing';
@@ -53,6 +55,12 @@ function getCurrentDate() {
   });
 }
 
+function getPhotoUrl(imageUrl) {
+  if (!imageUrl) return null;
+  if (imageUrl.startsWith('http')) return imageUrl;
+  return `${API_BASE_URL.replace(/\/api$/, '')}${imageUrl}`;
+}
+
 export default function PatientHomeScreen() {
   const { patientName, patientId, clearRole } = useApp();
   const [micState, setMicState] = useState(MIC_STATES.IDLE);
@@ -63,6 +71,11 @@ export default function PatientHomeScreen() {
   const [sosModalVisible, setSosModalVisible] = useState(false);
   const [sosConfirmedVisible, setSosConfirmedVisible] = useState(false);
   const [sosLoading, setSosLoading] = useState(false);
+  const [crisisPhotos, setCrisisPhotos] = useState([]);
+  const [showCrisisCarousel, setShowCrisisCarousel] = useState(false);
+  const [showPhotoGallery, setShowPhotoGallery] = useState(false);
+  const [galleryPhotos, setGalleryPhotos] = useState([]);
+  const [galleryIndex, setGalleryIndex] = useState(0);
   const [showCareAlert, setShowCareAlert] = useState(false);
   const [micLabel, setMicLabel] = useState('Tap to talk');
   const [showMicPermModal, setShowMicPermModal] = useState(false);
@@ -164,6 +177,7 @@ export default function PatientHomeScreen() {
           notes: data.notes || '',
           favoriteSong: data.favoriteSong || null,
           language: data.language || 'he',
+          homeCards: data.homeCards || null,
         });
       })
       .catch(() => {}); // fail silently — context is optional
@@ -323,6 +337,32 @@ export default function PatientHomeScreen() {
     try {
       setMicState(MIC_STATES.PROCESSING);
       setMicLabel('Thinking...');
+
+      // Only intercept when patient explicitly asks to SEE photos, not every mention
+      const isPhotoRequest = /\b(show|see|look at|display|view|open)\b.{0,25}\b(picture|photo|image|photos|pictures|album|gallery)\b|\b(picture|photo|photos|pictures)\b.{0,15}\b(show|see|please)\b/i.test(transcript);
+      if (isPhotoRequest && patientId) {
+        const photos = await getPhotos(patientId);
+        if (photos.length > 0) {
+          setGalleryPhotos(photos);
+          setGalleryIndex(0);
+          setShowPhotoGallery(true);
+          const aiText = photos.length === 1
+            ? 'Here is your photo!'
+            : `Here are your photos! I found ${photos.length} photos in your album.`;
+          addMessage(aiText, 'ai');
+          setMicState(MIC_STATES.SPEAKING);
+          setMicLabel('Tap to stop');
+          const resetToIdle = () => {
+            clearTimeout(speakFallbackRef.current);
+            setMicState(MIC_STATES.IDLE);
+            setMicLabel('Tap to talk');
+          };
+          speakFallbackRef.current = setTimeout(resetToIdle, aiText.length * 90 + 3000);
+          speakText(aiText, { language: patientContext?.language, onDone: resetToIdle, onStopped: resetToIdle, onError: resetToIdle })
+            .catch(() => resetToIdle());
+          return;
+        }
+      }
 
       const response = await sendMessage(patientId, transcript, conversationId, currentZoneNameRef.current);
       const aiText = response.message || response.response || 'I am here to help you.';
@@ -495,6 +535,15 @@ export default function PatientHomeScreen() {
           .then(({ videoId }) => setSongVideoId(videoId))
           .catch(() => {});
       }
+      // Fetch crisis-approved photos for the carousel
+      getCrisisPhotos(patientId)
+        .then((photos) => {
+          if (photos.length > 0) {
+            setCrisisPhotos(photos);
+            setShowCrisisCarousel(true);
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -503,8 +552,10 @@ export default function PatientHomeScreen() {
   };
 
   const handleSOSConfirmedDismiss = () => {
+    setShowCrisisCarousel(false);
     setSosConfirmedVisible(false);
     setSongVideoId(null);
+    setCrisisPhotos([]);
     setMicState(MIC_STATES.IDLE);
     setMicLabel('Tap to talk');
   };
@@ -602,7 +653,7 @@ export default function PatientHomeScreen() {
       ) : (
         <>
           <View style={styles.infoGrid}>
-            {patientContext?.medications?.length > 0 && (
+            {(patientContext?.homeCards?.medications ?? true) && patientContext?.medications?.length > 0 && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.primary }]} />
                 <View style={styles.infoCardInner}>
@@ -619,7 +670,7 @@ export default function PatientHomeScreen() {
                 </View>
               </View>
             )}
-            {patientContext?.familyMembers?.length > 0 && (
+            {(patientContext?.homeCards?.family ?? true) && patientContext?.familyMembers?.length > 0 && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.secondary }]} />
                 <View style={styles.infoCardInner}>
@@ -635,7 +686,7 @@ export default function PatientHomeScreen() {
                 </View>
               </View>
             )}
-            {!!patientContext?.dailyRoutine && (
+            {(patientContext?.homeCards?.routine ?? true) && !!patientContext?.dailyRoutine && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.amber }]} />
                 <View style={styles.infoCardInner}>
@@ -647,7 +698,7 @@ export default function PatientHomeScreen() {
                 </View>
               </View>
             )}
-            {!!patientContext?.notes && (
+            {(patientContext?.homeCards?.notes ?? true) && !!patientContext?.notes && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.textMuted }]} />
                 <View style={styles.infoCardInner}>
@@ -741,9 +792,27 @@ export default function PatientHomeScreen() {
         </View>
       </Modal>
 
-      {/* SOS Confirmed Modal */}
+      {/* Crisis Carousel — full-screen overlay when crisis photos exist */}
       <Modal
-        visible={sosConfirmedVisible}
+        visible={sosConfirmedVisible && showCrisisCarousel}
+        animationType="fade"
+        onRequestClose={handleSOSConfirmedDismiss}
+      >
+        <CrisisCarousel photos={crisisPhotos} onDismiss={handleSOSConfirmedDismiss} />
+        {/* Keep song playing under the carousel */}
+        {patientContext?.favoriteSong && songVideoId && Platform.OS === 'web' && (
+          // eslint-disable-next-line react-native/no-inline-styles
+          <iframe
+            src={`https://www.youtube.com/embed/${songVideoId}?autoplay=1&controls=0`}
+            style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+            allow="autoplay; encrypted-media"
+          />
+        )}
+      </Modal>
+
+      {/* SOS Confirmed Modal — shown when no crisis photos */}
+      <Modal
+        visible={sosConfirmedVisible && !showCrisisCarousel}
         transparent
         animationType="fade"
         onRequestClose={handleSOSConfirmedDismiss}
@@ -787,6 +856,77 @@ export default function PatientHomeScreen() {
           </View>
         </View>
       </Modal>
+      {/* Photo Gallery Modal */}
+      <Modal
+        visible={showPhotoGallery}
+        animationType="fade"
+        onRequestClose={() => setShowPhotoGallery(false)}
+      >
+        <View style={styles.galleryContainer}>
+          <LinearGradient
+            colors={['#0A1628', '#162D6E']}
+            style={StyleSheet.absoluteFillObject}
+          />
+          <SafeAreaView style={{ flex: 1 }}>
+            {/* Header */}
+            <View style={styles.galleryHeader}>
+              <TouchableOpacity
+                style={styles.galleryCloseBtn}
+                onPress={() => setShowPhotoGallery(false)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="close" size={26} color="#fff" />
+              </TouchableOpacity>
+              <Text style={styles.galleryTitle}>Your Photos</Text>
+              <Text style={styles.galleryCount}>
+                {galleryIndex + 1} / {galleryPhotos.length}
+              </Text>
+            </View>
+
+            {/* Image */}
+            <View style={styles.galleryImageWrap}>
+              {galleryPhotos[galleryIndex] && (
+                <Image
+                  source={{ uri: getPhotoUrl(galleryPhotos[galleryIndex].imageUrl) }}
+                  style={styles.galleryImage}
+                  resizeMode="contain"
+                />
+              )}
+            </View>
+
+            {/* Description */}
+            {!!galleryPhotos[galleryIndex]?.description && (
+              <Text style={styles.galleryDescription}>
+                {galleryPhotos[galleryIndex].description}
+              </Text>
+            )}
+
+            {/* Navigation */}
+            <View style={styles.galleryNav}>
+              <TouchableOpacity
+                style={[styles.galleryNavBtn, galleryIndex === 0 && styles.galleryNavBtnDisabled]}
+                onPress={() => setGalleryIndex(i => Math.max(0, i - 1))}
+                disabled={galleryIndex === 0}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="chevron-back" size={32} color={galleryIndex === 0 ? 'rgba(255,255,255,0.3)' : '#fff'} />
+                <Text style={[styles.galleryNavText, galleryIndex === 0 && styles.galleryNavTextDim]}>Previous</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.galleryNavBtn, galleryIndex === galleryPhotos.length - 1 && styles.galleryNavBtnDisabled]}
+                onPress={() => setGalleryIndex(i => Math.min(galleryPhotos.length - 1, i + 1))}
+                disabled={galleryIndex === galleryPhotos.length - 1}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.galleryNavText, galleryIndex === galleryPhotos.length - 1 && styles.galleryNavTextDim]}>Next</Text>
+                <Ionicons name="chevron-forward" size={32} color={galleryIndex === galleryPhotos.length - 1 ? 'rgba(255,255,255,0.3)' : '#fff'} />
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
       {/* Microphone Permission Modal */}
       <Modal
         visible={showMicPermModal}
@@ -1022,7 +1162,7 @@ const styles = StyleSheet.create({
   stopButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
 
   // SOS
-  sosContainer: { paddingHorizontal: 28, paddingBottom: 24, paddingTop: 4 },
+  sosContainer: { paddingHorizontal: 28, paddingBottom: 24, paddingTop: 48 },
   // Modals
   modalOverlay: {
     flex: 1,
@@ -1129,6 +1269,56 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
   },
+  // Photo gallery
+  galleryContainer: { flex: 1 },
+  galleryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  galleryCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  galleryTitle: { fontSize: 22, fontWeight: '700', color: '#fff' },
+  galleryCount: { fontSize: 17, color: 'rgba(255,255,255,0.65)', fontWeight: '500', minWidth: 44, textAlign: 'right' },
+  galleryImageWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  galleryImage: { width: '100%', height: '100%', borderRadius: 20 },
+  galleryDescription: {
+    fontSize: 18,
+    color: 'rgba(255,255,255,0.85)',
+    textAlign: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    lineHeight: 28,
+  },
+  galleryNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  galleryNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    minWidth: 130,
+    justifyContent: 'center',
+  },
+  galleryNavBtnDisabled: { opacity: 0.4 },
+  galleryNavText: { fontSize: 18, fontWeight: '700', color: '#fff' },
+  galleryNavTextDim: { color: 'rgba(255,255,255,0.4)' },
+
   // alias used in mic permission modal
   modalConfirmButton: {
     backgroundColor: colors.primary,

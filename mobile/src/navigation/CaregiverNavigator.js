@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
+import { getAlerts, getLocationBreaches } from '../services/api';
 
 import HistoryScreen from '../screens/caregiver/HistoryScreen';
 import HistoryDetailScreen from '../screens/caregiver/HistoryDetailScreen';
@@ -26,16 +28,29 @@ function BackToRoleButton() {
   );
 }
 
-function TabIcon({ name, label, focused }) {
+function TabIcon({ name, label, focused, badge }) {
   return (
     <View style={styles.tabIconContainer}>
-      {focused && <View style={styles.tabActiveIndicator} />}
-      <Ionicons
-        name={focused ? name : `${name}-outline`}
-        size={22}
-        color={focused ? colors.primary : colors.textLight}
-      />
+      {focused && (
+        <LinearGradient
+          colors={['rgba(58,123,213,0.15)', 'rgba(58,123,213,0.05)']}
+          style={styles.tabActiveBackground}
+        />
+      )}
+      <View>
+        <Ionicons
+          name={focused ? name : `${name}-outline`}
+          size={22}
+          color={focused ? colors.primary : colors.textLight}
+        />
+        {badge > 0 && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{badge > 9 ? '9+' : badge}</Text>
+          </View>
+        )}
+      </View>
       <Text style={[styles.tabLabel, focused && styles.tabLabelFocused]}>{label}</Text>
+      {focused && <View style={styles.tabActiveDot} />}
     </View>
   );
 }
@@ -65,73 +80,102 @@ function HistoryStackNavigator() {
 }
 
 export default function CaregiverNavigator() {
+  const { patientId } = useApp();
+  const [alertBadge, setAlertBadge] = useState(0);
+
+  useEffect(() => {
+    const fetchCount = async () => {
+      try {
+        const [sos, breaches] = await Promise.all([
+          getAlerts().catch(() => []),
+          getLocationBreaches(patientId).catch(() => []),
+        ]);
+        const sosList = Array.isArray(sos) ? sos : sos.alerts || [];
+        const breachList = Array.isArray(breaches) ? breaches : [];
+        const active = [...sosList, ...breachList].filter(a => !a.resolved).length;
+        setAlertBadge(active);
+      } catch {}
+    };
+    fetchCount();
+    const t = setInterval(fetchCount, 30000);
+    return () => clearInterval(t);
+  }, [patientId]);
+
   return (
     <View style={styles.root}>
       <PatientStatusRail />
       <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: styles.tabBar,
-        tabBarShowLabel: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-      }}
-    >
-      <Tab.Screen
-        name="History"
-        component={HistoryStackNavigator}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <TabIcon name="chatbubble-ellipses" label="History" focused={focused} />
+        screenOptions={{
+          headerShown: false,
+          tabBarStyle: styles.tabBar,
+          tabBarShowLabel: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.textMuted,
+          tabBarBackground: () => (
+            <View style={StyleSheet.absoluteFillObject}>
+              <LinearGradient
+                colors={['#FFFFFF', '#F4F8FF']}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </View>
           ),
         }}
-      />
-      <Tab.Screen
-        name="Context"
-        component={ContextScreen}
-        options={{
-          headerShown: true,
-          headerTitle: 'Patient Profile',
-          headerStyle: { backgroundColor: colors.primaryDark },
-          headerTintColor: colors.white,
-          headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
-          headerLeft: () => <BackToRoleButton />,
-          tabBarIcon: ({ focused }) => (
-            <TabIcon name="person-circle" label="Profile" focused={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Alerts"
-        component={AlertsScreen}
-        options={{
-          headerShown: true,
-          headerTitle: 'Alerts',
-          headerStyle: { backgroundColor: colors.danger },
-          headerTintColor: colors.white,
-          headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
-          headerLeft: () => <BackToRoleButton />,
-          tabBarIcon: ({ focused }) => (
-            <TabIcon name="notifications" label="Alerts" focused={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="SafeZones"
-        component={SafeZonesScreen}
-        options={{
-          headerShown: true,
-          headerTitle: 'Safe Zones',
-          headerStyle: { backgroundColor: colors.primaryDark },
-          headerTintColor: colors.white,
-          headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
-          headerLeft: () => <BackToRoleButton />,
-          tabBarIcon: ({ focused }) => (
-            <TabIcon name="map" label="Zones" focused={focused} />
-          ),
-        }}
-      />
-    </Tab.Navigator>
+      >
+        <Tab.Screen
+          name="History"
+          component={HistoryStackNavigator}
+          options={{
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="chatbubble-ellipses" label="History" focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Context"
+          component={ContextScreen}
+          options={{
+            headerShown: true,
+            headerTitle: 'Patient Profile',
+            headerStyle: { backgroundColor: colors.primaryDark },
+            headerTintColor: colors.white,
+            headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
+            headerLeft: () => <BackToRoleButton />,
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="person-circle" label="Profile" focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Alerts"
+          component={AlertsScreen}
+          options={{
+            headerShown: true,
+            headerTitle: 'Alerts',
+            headerStyle: { backgroundColor: colors.primaryDark },
+            headerTintColor: colors.white,
+            headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
+            headerLeft: () => <BackToRoleButton />,
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="notifications" label="Alerts" focused={focused} badge={alertBadge} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="SafeZones"
+          component={SafeZonesScreen}
+          options={{
+            headerShown: true,
+            headerTitle: 'Safe Zones',
+            headerStyle: { backgroundColor: colors.primaryDark },
+            headerTintColor: colors.white,
+            headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
+            headerLeft: () => <BackToRoleButton />,
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="map" label="Zones" focused={focused} />
+            ),
+          }}
+        />
+      </Tab.Navigator>
     </View>
   );
 }
@@ -153,37 +197,68 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tabBar: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'transparent',
     borderTopWidth: 0,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    height: 80,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    height: 82,
     paddingBottom: 12,
-    paddingTop: 8,
+    paddingTop: 6,
     shadowColor: '#1C2B3A',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 24,
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    elevation: 28,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   tabIconContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 4,
+    paddingTop: 6,
+    paddingHorizontal: 14,
+    paddingBottom: 2,
     position: 'relative',
+    borderRadius: 16,
+    overflow: 'hidden',
   },
-  tabActiveIndicator: {
+  tabActiveBackground: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 16,
+  },
+  tabActiveDot: {
     position: 'absolute',
-    top: -4,
-    width: 24,
-    height: 3,
+    bottom: -6,
+    width: 4,
+    height: 4,
     borderRadius: 2,
     backgroundColor: colors.primary,
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -6,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#fff',
   },
   tabLabel: {
     fontSize: 10,
     color: colors.textLight,
-    marginTop: 3,
+    marginTop: 2,
     fontWeight: '500',
     letterSpacing: 0.2,
   },
