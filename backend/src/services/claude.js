@@ -34,7 +34,7 @@ function detectState(message) {
   return 'normal';
 }
 
-function buildSystemPrompt(context, currentZoneName) {
+function buildSystemPrompt(context, currentZoneName, photoContext = null) {
   const name = context?.name || 'the patient';
   const age = context?.age || 'unknown age';
   const address = context?.address || 'address not provided';
@@ -72,6 +72,25 @@ function buildSystemPrompt(context, currentZoneName) {
     ? `Patient's current location: inside the "${currentZoneName}" safe zone.`
     : 'Patient\'s current location: outside all known safe zones (or location unavailable).';
 
+  let photoStimulus = '';
+  if (photoContext) {
+    const keywords = Array.isArray(photoContext.contextKeywords) && photoContext.contextKeywords.length > 0
+      ? photoContext.contextKeywords.join(', ')
+      : '';
+    photoStimulus = `
+
+---
+
+## MEMORY STIMULATION — TODAY'S PHOTO PROMPT
+A caregiver has uploaded a personal photo for ${name}. Use it to gently stimulate memory and conversation.
+Photo description: "${photoContext.description}"${keywords ? `\nContext themes: ${keywords}` : ''}
+
+At the START of this conversation (first response only), naturally introduce this photo. Be warm, gentle, and curious. Example openers:
+- "Good morning! I found a beautiful picture from your past — ${photoContext.description}. Do you remember this?"
+- "I was looking at some memories today and found something special. ${photoContext.description}. Does this bring back any memories?"
+Use the themes [${keywords || photoContext.description}] to ask specific follow-up questions about people, places, or feelings. Be gentle and positive — this is memory therapy.`;
+  }
+
   return `## LANGUAGE — MANDATORY
 You MUST respond in ${language} only. Every single word of your response must be in ${language}. Do not use English or any other language. Do not mix languages. This rule overrides everything else.
 
@@ -92,7 +111,7 @@ Caregiver instructions: ${baselineRules}
 
 ---
 
-${ALZHEIMER_RULES}
+${ALZHEIMER_RULES}${photoStimulus}
 
 ---
 
@@ -110,11 +129,11 @@ async function getConversationHistory(conversationId, limit = 20) {
   return messages.map(msg => ({ role: msg.role, content: msg.content }));
 }
 
-async function chat({ patientId, message, conversationId, currentZoneName }) {
+async function chat({ patientId, message, conversationId, currentZoneName, photoContext = null }) {
   const db = getDb();
 
   const context = db.prepare('SELECT * FROM patient_context WHERE patient_id = ?').get(patientId);
-  const systemPrompt = buildSystemPrompt(context, currentZoneName);
+  const systemPrompt = buildSystemPrompt(context, currentZoneName, photoContext);
 
   let history = [];
   if (conversationId) {
