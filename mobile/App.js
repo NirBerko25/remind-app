@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { I18nManager, View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -19,17 +19,12 @@ function RootApp() {
   const responseListener = useRef(null);
 
   useEffect(() => {
-    // Listen for notifications while app is in foreground
     notificationListener.current = addNotificationListener((notification) => {
       console.log('[App] Notification received:', notification.request.content.title);
     });
-
-    // Listen for user tapping a notification
     responseListener.current = addNotificationResponseListener((response) => {
       console.log('[App] Notification tapped:', response.notification.request.content.title);
-      // Future: navigate to relevant screen based on notification type
     });
-
     return () => {
       notificationListener.current?.remove();
       responseListener.current?.remove();
@@ -45,29 +40,30 @@ function RootApp() {
 }
 
 export default function App() {
-  // Apply RTL direction BEFORE NavigationContainer mounts. We block initial
-  // render until we've read the persisted appLanguage and called
-  // I18nManager.forceRTL — otherwise RN won't lay out the tree in RTL.
-  const [langReady, setLangReady] = useState(false);
+  // langKey drives RTL. null = still loading from storage.
+  // Changing it remounts <RootApp> so every view is created under the new direction.
+  const [langKey, setLangKey] = useState(null);
+
+  // Called once on startup and again whenever the user changes language.
+  const applyLanguage = useCallback((lang) => {
+    const isHebrew = lang === 'he';
+    I18nManager.allowRTL(true);
+    I18nManager.forceRTL(isHebrew);
+    setLangKey(lang);
+  }, []);
 
   useEffect(() => {
     (async () => {
       try {
         const lang = await AsyncStorage.getItem(APP_LANGUAGE_KEY);
-        const isHebrew = lang === 'he';
-        I18nManager.allowRTL(true);
-        if (I18nManager.isRTL !== isHebrew) {
-          I18nManager.forceRTL(isHebrew);
-        }
+        applyLanguage(lang === 'he' ? 'he' : 'en');
       } catch (e) {
-        console.warn('[App] Could not read app language:', e);
-      } finally {
-        setLangReady(true);
+        applyLanguage('en');
       }
     })();
   }, []);
 
-  if (!langReady) {
+  if (langKey === null) {
     return (
       <SafeAreaProvider>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
@@ -79,8 +75,12 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <RootApp />
+      {/* AppProvider stays mounted (auth state survives language change).
+          RootApp gets a new key when language changes — React unmounts and
+          remounts the entire nav tree so all views are created under the
+          new I18nManager.isRTL value. */}
+      <AppProvider onLanguageChange={applyLanguage}>
+        <RootApp key={langKey} />
       </AppProvider>
     </SafeAreaProvider>
   );

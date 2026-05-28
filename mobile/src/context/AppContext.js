@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { I18nManager, NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveSecure, getSecure, deleteSecure } from '../services/storage';
 import { authLogout } from '../services/api';
@@ -17,34 +16,7 @@ const KEYS = {
   APP_LANGUAGE:   'remind_app_language',
 };
 
-// Reload the JS bundle so that I18nManager.forceRTL takes effect. We try
-// expo-updates first (production), then fall back to DevSettings.reload (Expo
-// Go / dev). On web we just reload the window.
-async function reloadApp() {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location) {
-      window.location.reload();
-    }
-    return;
-  }
-  try {
-    // expo-updates is optional — only present in some Expo configs.
-    const Updates = require('expo-updates');
-    if (Updates && typeof Updates.reloadAsync === 'function') {
-      await Updates.reloadAsync();
-      return;
-    }
-  } catch (e) {
-    // expo-updates not installed — fall through
-  }
-  try {
-    NativeModules.DevSettings?.reload?.();
-  } catch (e) {
-    console.warn('[AppContext] Could not reload app:', e);
-  }
-}
-
-export function AppProvider({ children }) {
+export function AppProvider({ children, onLanguageChange }) {
   const [isLoading, setIsLoading]             = useState(true);
   // Caregiver auth
   const [accessToken, setAccessTokenState]    = useState(null);
@@ -88,27 +60,19 @@ export function AppProvider({ children }) {
     })();
   }, []);
 
-  // Change app UI language. Persists to AsyncStorage, flips I18nManager.forceRTL
-  // to match, then reloads the app so the new layout direction takes effect.
+  // Change app UI language. Persists to AsyncStorage then calls the
+  // onLanguageChange callback passed from App.js, which flips I18nManager
+  // and changes the key on <RootApp> — remounting the entire nav tree so
+  // all views are created under the new direction. No app reload needed.
   const setAppLanguage = async (lang) => {
     if (lang !== 'he' && lang !== 'en') return;
-    const isHebrew = lang === 'he';
     setAppLanguageState(lang);
     try {
       await AsyncStorage.setItem(KEYS.APP_LANGUAGE, lang);
     } catch (e) {
       console.warn('[AppContext] Could not persist app language:', e);
     }
-    try {
-      I18nManager.allowRTL(true);
-      if (I18nManager.isRTL !== isHebrew) {
-        I18nManager.forceRTL(isHebrew);
-      }
-    } catch (e) {
-      console.warn('[AppContext] forceRTL failed:', e);
-    }
-    // Give React a moment to render any success state before reloading.
-    setTimeout(() => { reloadApp(); }, 300);
+    onLanguageChange?.(lang);
   };
 
   // Caregiver login — called with data from /auth/login or /auth/register
