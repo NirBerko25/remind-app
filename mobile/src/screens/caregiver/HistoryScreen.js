@@ -13,7 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../../context/AppContext';
 import { colors } from '../../constants/colors';
-import { getConversations, getPatients, getConversationSummary, clearConversations } from '../../services/api';
+import { getConversations, getMe, getConversationSummary, clearConversations } from '../../services/api';
 import { SkeletonConversationCard } from '../../components/SkeletonLoader';
 
 const EMERGENCY_KEYWORDS = ['emergency', 'help', 'hurt', 'pain', 'fell', 'danger', 'please help'];
@@ -191,7 +191,7 @@ function ClearConfirmModal({ visible, count, onConfirm, onCancel, clearing }) {
 }
 
 export default function HistoryScreen({ navigation }) {
-  const { patientId, setPatientId } = useApp();
+  const { patientId, selectPatient } = useApp();
   const [sections, setSections] = useState([]);
   const [patients, setPatients] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState(patientId);
@@ -241,8 +241,8 @@ export default function HistoryScreen({ navigation }) {
 
   const loadPatients = useCallback(async () => {
     try {
-      const data = await getPatients();
-      setPatients(Array.isArray(data) ? data : data.patients || []);
+      const me = await getMe();
+      setPatients(Array.isArray(me.patients) ? me.patients : []);
     } catch {}
   }, []);
 
@@ -264,7 +264,7 @@ export default function HistoryScreen({ navigation }) {
   const handlePatientSelect = async (patient) => {
     const pid = patient.id || patient._id;
     setSelectedPatientId(pid);
-    setPatientId(pid);
+    await selectPatient(pid, patient.name);
     setShowPatientPicker(false);
     setLoading(true);
     await loadConversations(pid);

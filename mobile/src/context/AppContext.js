@@ -1,102 +1,182 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_PATIENT_ID } from '../constants/config';
+import { saveSecure, getSecure, deleteSecure } from '../services/storage';
+import { authLogout } from '../services/api';
 
 const AppContext = createContext(null);
 
-const STORAGE_KEYS = {
-  ROLE: '@remind_role',
-  PATIENT_ID: '@remind_patient_id',
-  PATIENT_NAME: '@remind_patient_name',
+const KEYS = {
+  ACCESS_TOKEN:   'remind_access_token',
+  REFRESH_TOKEN:  'remind_refresh_token',
+  CAREGIVER_ID:   'remind_caregiver_id',
+  CAREGIVER_NAME: 'remind_caregiver_name',
+  DEVICE_TOKEN:   'remind_device_token',
+  PATIENT_ID:     'remind_patient_id',
+  PATIENT_NAME:   'remind_patient_name',
 };
 
 export function AppProvider({ children }) {
-  const [role, setRoleState] = useState(null);
-  const [patientId, setPatientIdState] = useState(DEFAULT_PATIENT_ID);
-  const [patientName, setPatientNameState] = useState('Friend');
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading]             = useState(true);
+  // Caregiver auth
+  const [accessToken, setAccessTokenState]    = useState(null);
+  const [refreshToken, setRefreshTokenState]  = useState(null);
+  const [caregiverId, setCaregiverIdState]    = useState(null);
+  const [caregiverName, setCaregiverNameState] = useState(null);
+  // Patient device auth
+  const [deviceToken, setDeviceTokenState]    = useState(null);
+  // Shared — which patient is active
+  const [patientId, setPatientIdState]        = useState(null);
+  const [patientName, setPatientNameState]    = useState(null);
 
-  // Load persisted state on mount
   useEffect(() => {
-    async function loadPersistedState() {
+    (async () => {
       try {
-        const [storedRole, storedPatientId, storedPatientName] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEYS.ROLE),
-          AsyncStorage.getItem(STORAGE_KEYS.PATIENT_ID),
-          AsyncStorage.getItem(STORAGE_KEYS.PATIENT_NAME),
+        const [at, rt, cid, cname, dt, pid, pname] = await Promise.all([
+          getSecure(KEYS.ACCESS_TOKEN),
+          getSecure(KEYS.REFRESH_TOKEN),
+          getSecure(KEYS.CAREGIVER_ID),
+          getSecure(KEYS.CAREGIVER_NAME),
+          getSecure(KEYS.DEVICE_TOKEN),
+          getSecure(KEYS.PATIENT_ID),
+          getSecure(KEYS.PATIENT_NAME),
         ]);
-
-        if (storedRole) setRoleState(storedRole);
-        if (storedPatientId) setPatientIdState(storedPatientId);
-        if (storedPatientName) setPatientNameState(storedPatientName);
-      } catch (error) {
-        console.error('Error loading persisted state:', error);
+        if (at)    setAccessTokenState(at);
+        if (rt)    setRefreshTokenState(rt);
+        if (cid)   setCaregiverIdState(cid);
+        if (cname) setCaregiverNameState(cname);
+        if (dt)    setDeviceTokenState(dt);
+        if (pid)   setPatientIdState(pid);
+        if (pname) setPatientNameState(pname);
+      } catch (e) {
+        console.error('[AppContext] load error', e);
       } finally {
         setIsLoading(false);
       }
-    }
-
-    loadPersistedState();
+    })();
   }, []);
 
-  const setRole = async (newRole) => {
-    try {
-      setRoleState(newRole);
-      await AsyncStorage.setItem(STORAGE_KEYS.ROLE, newRole);
-    } catch (error) {
-      console.error('Error persisting role:', error);
-    }
+  // Caregiver login — called with data from /auth/login or /auth/register
+  const loginAsCaregiver = async ({ accessToken: at, refreshToken: rt, userId, name }) => {
+    // Clear any lingering patient device pairing so role resolves to 'caregiver'
+    setDeviceTokenState(null);
+    setAccessTokenState(at);
+    setRefreshTokenState(rt);
+    setCaregiverIdState(userId);
+    setCaregiverNameState(name);
+    await Promise.all([
+      deleteSecure(KEYS.DEVICE_TOKEN),
+      saveSecure(KEYS.ACCESS_TOKEN, at),
+      saveSecure(KEYS.REFRESH_TOKEN, rt),
+      saveSecure(KEYS.CAREGIVER_ID, userId),
+      saveSecure(KEYS.CAREGIVER_NAME, name),
+      // Clear stale geofence patient reference left by a previous patient pairing
+      AsyncStorage.removeItem('@remind_patient_id').catch(() => {}),
+    ]);
   };
 
-  const setPatientId = async (newId) => {
-    try {
-      setPatientIdState(newId);
-      await AsyncStorage.setItem(STORAGE_KEYS.PATIENT_ID, newId);
-    } catch (error) {
-      console.error('Error persisting patientId:', error);
-    }
+  // Update access token after refresh
+  const updateAccessToken = async (at) => {
+    setAccessTokenState(at);
+    await saveSecure(KEYS.ACCESS_TOKEN, at);
   };
 
-  const setPatientName = async (newName) => {
-    try {
-      setPatientNameState(newName);
-      await AsyncStorage.setItem(STORAGE_KEYS.PATIENT_NAME, newName);
-    } catch (error) {
-      console.error('Error persisting patientName:', error);
-    }
+  const updateRefreshToken = async (rt) => {
+    setRefreshTokenState(rt);
+    await saveSecure(KEYS.REFRESH_TOKEN, rt);
   };
 
-  const clearRole = async () => {
-    try {
-      setRoleState(null);
-      await AsyncStorage.removeItem(STORAGE_KEYS.ROLE);
-    } catch (error) {
-      console.error('Error clearing role:', error);
-    }
+  // Patient device pairing — called with data from /auth/pair/redeem
+  const pairAsPatient = async ({ deviceToken: dt, patientId: pid, patientName: pname }) => {
+    setDeviceTokenState(dt);
+    setPatientIdState(pid);
+    setPatientNameState(pname);
+    await Promise.all([
+      saveSecure(KEYS.DEVICE_TOKEN, dt),
+      saveSecure(KEYS.PATIENT_ID, pid),
+      saveSecure(KEYS.PATIENT_NAME, pname),
+      // Also write to AsyncStorage so the background geofence task can read it
+      AsyncStorage.setItem('@remind_patient_id', pid),
+    ]);
   };
+
+  // Caregiver selects a patient from the list
+  const selectPatient = async (pid, pname) => {
+    const safeName = pname || null; // normalize empty/null/undefined → null
+    setPatientIdState(pid);
+    setPatientNameState(safeName);
+    await Promise.all([
+      saveSecure(KEYS.PATIENT_ID, pid),
+      saveSecure(KEYS.PATIENT_NAME, safeName ?? ''),
+    ]);
+  };
+
+  // Caregiver deselects patient (back to patient list)
+  const clearPatient = async () => {
+    setPatientIdState(null);
+    setPatientNameState(null);
+    await Promise.all([
+      deleteSecure(KEYS.PATIENT_ID),
+      deleteSecure(KEYS.PATIENT_NAME),
+    ]);
+  };
+
+  // Full logout (caregiver) — invalidates server-side refresh token then clears local state
+  const logout = async () => {
+    const rt = refreshToken;
+    setAccessTokenState(null);
+    setRefreshTokenState(null);
+    setCaregiverIdState(null);
+    setCaregiverNameState(null);
+    setPatientIdState(null);
+    setPatientNameState(null);
+    await Promise.all([
+      deleteSecure(KEYS.ACCESS_TOKEN),
+      deleteSecure(KEYS.REFRESH_TOKEN),
+      deleteSecure(KEYS.CAREGIVER_ID),
+      deleteSecure(KEYS.CAREGIVER_NAME),
+      deleteSecure(KEYS.DEVICE_TOKEN),
+      deleteSecure(KEYS.PATIENT_ID),
+      deleteSecure(KEYS.PATIENT_NAME),
+    ].map(p => p.catch(() => {})));
+    if (rt) authLogout(rt).catch(() => {});
+  };
+
+  // Patient device unpair
+  const unpair = async () => {
+    setDeviceTokenState(null);
+    setPatientIdState(null);
+    setPatientNameState(null);
+    await Promise.all([
+      deleteSecure(KEYS.DEVICE_TOKEN),
+      deleteSecure(KEYS.PATIENT_ID),
+      deleteSecure(KEYS.PATIENT_NAME),
+    ]);
+  };
+
+  // Legacy helpers kept for backward compat with existing screens
+  const clearRole = logout;
+  const role = deviceToken ? 'patient' : accessToken ? 'caregiver' : null;
 
   return (
-    <AppContext.Provider
-      value={{
-        role,
-        setRole,
-        patientId,
-        setPatientId,
-        patientName,
-        setPatientName,
-        clearRole,
-        isLoading,
-      }}
-    >
+    <AppContext.Provider value={{
+      isLoading,
+      // Caregiver
+      accessToken, refreshToken, caregiverId, caregiverName,
+      loginAsCaregiver, updateAccessToken, updateRefreshToken, logout,
+      // Patient device
+      deviceToken, pairAsPatient, unpair,
+      // Shared
+      patientId, patientName, selectPatient, clearPatient,
+      // Legacy
+      role, clearRole,
+    }}>
       {children}
     </AppContext.Provider>
   );
 }
 
 export function useApp() {
-  const context = useContext(AppContext);
-  if (!context) {
-    throw new Error('useApp must be used within an AppProvider');
-  }
-  return context;
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used within AppProvider');
+  return ctx;
 }

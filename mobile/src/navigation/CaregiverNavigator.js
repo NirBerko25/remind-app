@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,11 +20,17 @@ const Tab = createBottomTabNavigator();
 const HistoryStack = createNativeStackNavigator();
 
 function BackToRoleButton() {
-  const { clearRole } = useApp();
+  const { clearPatient } = useApp();
+  const navigation = useNavigation();
+  const handlePress = async () => {
+    await clearPatient();
+    // Works at any tab nesting depth — finds the named CaregiverStack navigator.
+    navigation.getParent('CaregiverStack')?.navigate('PatientList');
+  };
   return (
-    <TouchableOpacity onPress={clearRole} style={styles.backButton} activeOpacity={0.7}>
+    <TouchableOpacity onPress={handlePress} style={styles.backButton} activeOpacity={0.7}>
       <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.9)" />
-      <Text style={styles.backButtonText}>Exit</Text>
+      <Text style={styles.backButtonText}>Patients</Text>
     </TouchableOpacity>
   );
 }

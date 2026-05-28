@@ -17,6 +17,8 @@ const songRouter = require('./routes/song');
 const safezonesRouter = require('./routes/safezones');
 const locationRouter = require('./routes/location');
 const photosRouter = require('./routes/photos');
+const authRouter = require('./routes/auth');
+const { authenticate } = require('./middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -24,6 +26,7 @@ const PORT = process.env.PORT || 3000;
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(authenticate);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // Health check
@@ -32,6 +35,7 @@ app.get('/health', (req, res) => {
 });
 
 // Mount routes
+app.use('/api/auth', authRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/transcribe', transcribeRouter);
 app.use('/api/sos', sosRouter);

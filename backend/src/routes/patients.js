@@ -1,23 +1,28 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
+const { requireCaregiver, requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
-// GET /api/patients
-router.get('/', (req, res) => {
+// GET /api/patients — returns only patients belonging to the authenticated caregiver
+router.get('/', requireCaregiver, (req, res) => {
   try {
     const db = getDb();
     const patients = db.prepare(`
-      SELECT id, name, created_at
-      FROM patients
-      ORDER BY created_at DESC
-    `).all();
+      SELECT p.id, p.name, p.age, p.created_at, cp.role as caregiver_role
+      FROM patients p
+      JOIN caregiver_patients cp ON cp.patient_id = p.id
+      WHERE cp.caregiver_id = ?
+      ORDER BY p.created_at DESC
+    `).all(req.caregiver.id);
 
     return res.json(patients.map(p => ({
       id: p.id,
       name: p.name,
+      age: p.age,
       createdAt: p.created_at,
+      caregiverRole: p.caregiver_role,
     })));
   } catch (err) {
     console.error('[Patients] GET Error:', err.message);
@@ -26,7 +31,8 @@ router.get('/', (req, res) => {
 });
 
 // POST /api/patients
-router.post('/', (req, res) => {
+// NOTE: Patient creation is also available via POST /api/auth/patients (preferred — links to caregiver).
+router.post('/', requireCaregiver, (req, res) => {
   try {
     const { name, age } = req.body;
 
@@ -60,6 +66,25 @@ router.post('/', (req, res) => {
     });
   } catch (err) {
     console.error('[Patients] POST Error:', err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// GET /api/patients/:patientId/caregiver-contact — patient device fetches their caregiver's name+phone
+router.get('/:patientId/caregiver-contact', requireDevice, requirePatientAccess, (req, res) => {
+  try {
+    const db = getDb();
+    const caregiver = db.prepare(`
+      SELECT u.name, u.phone
+      FROM users u
+      JOIN caregiver_patients cp ON cp.caregiver_id = u.id
+      WHERE cp.patient_id = ? AND cp.role = 'owner'
+      LIMIT 1
+    `).get(req.params.patientId);
+    if (!caregiver) return res.status(404).json({ error: 'No caregiver found' });
+    return res.json({ name: caregiver.name, phone: caregiver.phone || null });
+  } catch (err) {
+    console.error('[Patients] Caregiver contact error:', err.message);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

@@ -1,10 +1,11 @@
 const express = require('express');
 const { getDb } = require('../db/database');
+const { requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
 // GET /api/conversations/detail/:conversationId
-router.get('/detail/:conversationId', (req, res) => {
+router.get('/detail/:conversationId', requireDevice, (req, res) => {
   try {
     const { conversationId } = req.params;
     const db = getDb();
@@ -12,6 +13,16 @@ router.get('/detail/:conversationId', (req, res) => {
     const conversation = db.prepare('SELECT id, patient_id, started_at FROM conversations WHERE id = ?').get(conversationId);
     if (!conversation) {
       return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    if (req.patientDevice && req.patientDevice.patientId !== conversation.patient_id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    if (req.caregiver) {
+      const link = db.prepare(
+        'SELECT 1 FROM caregiver_patients WHERE caregiver_id = ? AND patient_id = ?'
+      ).get(req.caregiver.id, conversation.patient_id);
+      if (!link) return res.status(403).json({ error: 'Access denied' });
     }
 
     const messages = db.prepare(`
@@ -38,7 +49,7 @@ router.get('/detail/:conversationId', (req, res) => {
 });
 
 // GET /api/conversations/summary/:conversationId
-router.get('/summary/:conversationId', async (req, res) => {
+router.get('/summary/:conversationId', requireDevice, async (req, res) => {
   try {
     const { conversationId } = req.params;
     const db = getDb();
@@ -46,6 +57,16 @@ router.get('/summary/:conversationId', async (req, res) => {
     const conversation = db.prepare('SELECT id, patient_id, tldr, summary FROM conversations WHERE id = ?').get(conversationId);
     if (!conversation) {
       return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    if (req.patientDevice && req.patientDevice.patientId !== conversation.patient_id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    if (req.caregiver) {
+      const link = db.prepare(
+        'SELECT 1 FROM caregiver_patients WHERE caregiver_id = ? AND patient_id = ?'
+      ).get(req.caregiver.id, conversation.patient_id);
+      if (!link) return res.status(403).json({ error: 'Access denied' });
     }
 
     // Return cached summary if it exists
@@ -105,7 +126,7 @@ router.get('/summary/:conversationId', async (req, res) => {
 });
 
 // GET /api/conversations/:patientId
-router.get('/:patientId', (req, res) => {
+router.get('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
 
@@ -153,7 +174,7 @@ router.get('/:patientId', (req, res) => {
 });
 
 // DELETE /api/conversations/:patientId — clear all conversation history for a patient
-router.delete('/:patientId', (req, res) => {
+router.delete('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const db = getDb();

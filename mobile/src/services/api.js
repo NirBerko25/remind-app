@@ -9,24 +9,107 @@ const apiClient = axios.create({
   },
 });
 
-// Request interceptor for logging
+let _getAccessToken = () => null;
+let _getRefreshToken = () => null;
+let _onTokenRefreshed = null;
+let _onAuthFailure = null;
+
+export function setAuthHandlers({ getAccessToken, getRefreshToken, onTokenRefreshed, onAuthFailure }) {
+  _getAccessToken = getAccessToken;
+  _getRefreshToken = getRefreshToken;
+  _onTokenRefreshed = onTokenRefreshed;
+  _onAuthFailure = onAuthFailure;
+}
+
+// Request interceptor — attach Bearer token + log
 apiClient.interceptors.request.use(
   (config) => {
+    const token = _getAccessToken();
+    if (token) config.headers.Authorization = `Bearer ${token}`;
     console.log(`[API] ${config.method?.toUpperCase()} ${config.url}`);
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Response interceptor for error handling
+// Response interceptor — handle 401 with token refresh
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const originalRequest = error.config;
+    // Never retry auth endpoints — prevents infinite loops and spurious logouts
+    // on expected failures like wrong credentials or expired refresh tokens.
+    const isAuthPath = /^\/auth\/(login|register|refresh|logout|pair)(\/|$)/.test(originalRequest.url || '');
+    if (error.response?.status === 401 && !originalRequest._retry && !isAuthPath) {
+      originalRequest._retry = true;
+      const currentRefreshToken = _getRefreshToken();
+      if (currentRefreshToken) {
+        try {
+          const res = await apiClient.post('/auth/refresh', { refreshToken: currentRefreshToken });
+          const { accessToken, refreshToken: newRt } = res.data;
+          if (_onTokenRefreshed) await _onTokenRefreshed(accessToken, newRt);
+          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+          return apiClient(originalRequest);
+        } catch {
+          if (_onAuthFailure) _onAuthFailure();
+        }
+      } else {
+        if (_onAuthFailure) _onAuthFailure();
+      }
+    }
     const message = error.response?.data?.error || error.message || 'Network error';
     console.error(`[API Error] ${message}`, error.response?.status);
     return Promise.reject(new Error(message));
   }
 );
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+
+export async function authRegister(email, password, name, phone) {
+  const response = await apiClient.post('/auth/register', { email, password, name, phone: phone || undefined });
+  return response.data;
+}
+
+export async function getCaregiverContact(patientId) {
+  const response = await apiClient.get(`/patients/${patientId}/caregiver-contact`);
+  return response.data;
+}
+
+export async function authLogin(email, password) {
+  const response = await apiClient.post('/auth/login', { email, password });
+  return response.data;
+}
+
+export async function authLogout(refreshToken) {
+  await apiClient.post('/auth/logout', { refreshToken });
+}
+
+export async function redeemPairingCode(code) {
+  const response = await apiClient.post('/auth/pair/redeem', { code });
+  return response.data;
+}
+
+export async function generatePairingCode(patientId) {
+  const response = await apiClient.post('/auth/pair/generate', { patientId });
+  return response.data;
+}
+
+export async function getMe() {
+  const response = await apiClient.get('/auth/me');
+  return response.data;
+}
+
+export async function createPatient(name, age) {
+  const response = await apiClient.post('/auth/patients', { name, age });
+  return response.data;
+}
+
+export async function inviteCaregiver(patientId, email) {
+  const response = await apiClient.post('/auth/invite', { patientId, email });
+  return response.data;
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
 
 /**
  * Send a chat message and receive an AI response.

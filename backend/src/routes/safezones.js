@@ -4,11 +4,12 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
+const { requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
 // GET /api/safezones/:patientId
-router.get('/:patientId', (req, res) => {
+router.get('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const db = getDb();
@@ -32,7 +33,7 @@ router.get('/:patientId', (req, res) => {
 });
 
 // POST /api/safezones/:patientId
-router.post('/:patientId', (req, res) => {
+router.post('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const { name, type, latitude, longitude, radius, coordinates } = req.body;
@@ -75,7 +76,7 @@ router.post('/:patientId', (req, res) => {
 });
 
 // PATCH /api/safezones/:patientId/:zoneId
-router.patch('/:patientId/:zoneId', (req, res) => {
+router.patch('/:patientId/:zoneId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId, zoneId } = req.params;
     const { name, radius } = req.body;
@@ -100,7 +101,7 @@ router.patch('/:patientId/:zoneId', (req, res) => {
 });
 
 // DELETE /api/safezones/:patientId/:zoneId
-router.delete('/:patientId/:zoneId', (req, res) => {
+router.delete('/:patientId/:zoneId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId, zoneId } = req.params;
     const db = getDb();
