@@ -178,35 +178,53 @@ function setupDatabase() {
   migrate(`ALTER TABLE patient_context ADD COLUMN favorite_topics TEXT`);
   migrate(`ALTER TABLE patient_context ADD COLUMN avoid_topics TEXT`);
 
-  // Seed default demo patient if not exists
-  const existing = database.prepare('SELECT id FROM patients WHERE id = ?').get('demo-patient-1');
-  if (!existing) {
-    database.prepare('INSERT INTO patients (id, name, age) VALUES (?, ?, ?)').run(
-      'demo-patient-1',
-      'Demo Patient',
-      75
-    );
+  // Seed / refresh demo patient — always upserts so context stays up to date
+  database.prepare(`
+    INSERT INTO patients (id, name, age) VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name, age = excluded.age
+  `).run('demo-patient-1', 'Miriam Cohen', 78);
 
-    database.prepare(`
-      INSERT INTO patient_context (
-        patient_id, name, age, family, daily_routine, medications,
-        address, emergency_contacts, baseline_rules, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      'demo-patient-1',
-      'Demo Patient',
-      75,
-      JSON.stringify([{ name: 'Family Member', relation: 'Child' }]),
-      'Wake up at 7am, breakfast at 8am, lunch at noon, dinner at 6pm, bed at 9pm.',
-      JSON.stringify([{ name: 'Donepezil', dosage: '10mg', time: 'morning' }]),
-      '123 Main Street, Hometown',
-      JSON.stringify([{ name: 'Family Member', phone: '555-0100' }]),
-      'Speak slowly and clearly. Repeat if needed. Always reassure.',
-      'Demo patient for testing purposes.'
-    );
+  database.prepare(`
+    INSERT OR REPLACE INTO patient_context (
+      patient_id, name, age, gender, language,
+      family, daily_routine, wake_sleep_times, dietary_notes, physical_limitations,
+      medications, address, emergency_contacts,
+      personality_notes, calm_phrases, favorite_topics, avoid_topics,
+      baseline_rules, notes, favorite_song, home_cards
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'demo-patient-1',
+    'Miriam Cohen',
+    78,
+    'Female',
+    'he',
+    JSON.stringify([
+      { name: 'Yael', relation: 'Daughter' },
+      { name: 'David', relation: 'Son' },
+      { name: 'Ron', relation: 'Grandson' },
+    ]),
+    'Wakes around 7:30. Morning tea and biscuits, then gets dressed. Likes to sit by the window with the radio on. Lunch around 1pm. Nap 2–3:30pm. Afternoon tea, some TV. Dinner at 7pm, in bed by 9:30.',
+    'Wakes 7:30am, nap 2–3:30pm, bed by 9:30pm',
+    'Low sodium. Soft foods preferred — dental issues. Chamomile tea every morning. No spicy food.',
+    'Walks with a cane. Mild hearing loss — speak clearly and not too fast.',
+    JSON.stringify([
+      'Donepezil 10mg (morning)',
+      'Amlodipine 5mg (morning, blood pressure)',
+      'Vitamin D (morning)',
+    ]),
+    '14 HaYasmin Street, Ra\'anana',
+    JSON.stringify([{ name: 'Yael', phone: '054-000-0000', relation: 'Daughter' }]),
+    'Miriam was an elementary school teacher for 35 years. Originally from Haifa, sharp sense of humor, very proud of her family. Used to cook for the whole family every Friday night. Still lights Shabbat candles every week. Loves Arik Einstein and old Israeli folk music.',
+    'Talking about her grandchildren — especially Ron. Memories of Friday night dinners, her kitchen, her garden. Humming old songs together.',
+    JSON.stringify(['Grandchildren', 'Cooking & recipes', 'Her school days', 'Shabbat', 'Haifa in the old days']),
+    JSON.stringify(['Her late husband Moshe', 'Driving (license taken away)', 'Money']),
+    'Use short, simple sentences. If she seems confused, gently redirect to a good memory — ask about Ron or Friday dinners. Never correct her if she mixes up names. Always end warmly.',
+    '',
+    'Shir LaShalom — Arik Einstein',
+    JSON.stringify({ medications: true, family: true, routine: true, notes: false })
+  );
 
-    console.log('[DB] Seeded default demo patient: demo-patient-1');
-  }
+  console.log('[DB] Demo patient ready: Miriam Cohen (demo-patient-1)');
 
   // Link any registered demo accounts to demo-patient-1
   const demoEmails = ['nirberko2@gmail.com'];
