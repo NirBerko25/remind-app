@@ -206,8 +206,11 @@ export default function ContextScreen() {
   const [error, setError] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState('identity');
+  const [pendingAppLang, setPendingAppLang] = useState(appLanguage || 'en');
   const originalContextRef = useRef(null);
   const saveSuccessTimerRef = useRef(null);
+
+  const isLangDirty = pendingAppLang !== (appLanguage || 'en');
 
   useEffect(() => { loadContext(); }, [patientId]);
 
@@ -257,19 +260,26 @@ export default function ContextScreen() {
   };
 
   const handleSave = async () => {
-    if (!isDirty) return;
+    if (!isDirty && !isLangDirty) return;
     try {
       setSaving(true);
       setError(null);
-      await updateContext(patientId, {
-        ...context,
-        family: context.familyMembers,
-        age: context.age ? parseInt(context.age, 10) : undefined,
-        favoriteSong: context.favoriteSong || null,
-        homeCards: context.homeCards,
-      });
-      originalContextRef.current = JSON.stringify(context);
-      setIsDirty(false);
+      if (isDirty) {
+        await updateContext(patientId, {
+          ...context,
+          family: context.familyMembers,
+          age: context.age ? parseInt(context.age, 10) : undefined,
+          favoriteSong: context.favoriteSong || null,
+          homeCards: context.homeCards,
+        });
+        originalContextRef.current = JSON.stringify(context);
+        setIsDirty(false);
+      }
+      if (isLangDirty) {
+        await setAppLanguage(pendingAppLang);
+        // App reloads in ~300ms — no need to show success state
+        return;
+      }
       setSaveSuccess(true);
       saveSuccessTimerRef.current = setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
@@ -428,46 +438,26 @@ export default function ContextScreen() {
               <FormCard>
                 <TouchableOpacity
                   style={styles.langRow}
-                  onPress={() => {
-                    if (appLanguage === 'he') return;
-                    Alert.alert(
-                      'Change app language?',
-                      'The app will restart to apply the new language.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Restart', onPress: () => setAppLanguage('he') },
-                      ]
-                    );
-                  }}
+                  onPress={() => setPendingAppLang('he')}
                   activeOpacity={0.7}
                 >
                   <Text style={styles.langRowText}>עברית — Hebrew</Text>
-                  {appLanguage === 'he' && (
+                  {pendingAppLang === 'he' && (
                     <Ionicons name="checkmark" size={18} color={colors.primary} />
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.langRow}
-                  onPress={() => {
-                    if (appLanguage === 'en') return;
-                    Alert.alert(
-                      'Change app language?',
-                      'The app will restart to apply the new language.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Restart', onPress: () => setAppLanguage('en') },
-                      ]
-                    );
-                  }}
+                  onPress={() => setPendingAppLang('en')}
                   activeOpacity={0.7}
                 >
                   <Text style={styles.langRowText}>English</Text>
-                  {appLanguage === 'en' && (
+                  {pendingAppLang === 'en' && (
                     <Ionicons name="checkmark" size={18} color={colors.primary} />
                   )}
                 </TouchableOpacity>
               </FormCard>
-              <Text style={styles.hint}>Changing the app language will restart the app.</Text>
+              <Text style={styles.hint}>App language takes effect after saving (app will restart).</Text>
 
               <SectionLabel title="Favorite Song" icon="musical-notes-outline" />
               <FormCard>
@@ -636,11 +626,11 @@ export default function ContextScreen() {
           {/* ── Save Button (all tabs) ── */}
           <TouchableOpacity
             onPress={handleSave}
-            disabled={!isDirty || saving}
+            disabled={(!isDirty && !isLangDirty) || saving}
             activeOpacity={0.85}
-            style={[styles.saveWrapper, (!isDirty || saving) && styles.saveWrapperDisabled]}
+            style={[styles.saveWrapper, ((!isDirty && !isLangDirty) || saving) && styles.saveWrapperDisabled]}
           >
-            {isDirty && !saving ? (
+            {(isDirty || isLangDirty) && !saving ? (
               <LinearGradient
                 colors={colors.gradientPrimary}
                 start={{ x: 0, y: 0 }}
