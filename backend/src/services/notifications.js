@@ -3,6 +3,8 @@ const { getDb } = require('../db/database');
 const EXPO_PUSH_API = 'https://exp.host/--/api/v2/push/send';
 
 async function sendExpoNotification(token, title, body) {
+  if (typeof fetch === 'undefined') throw new Error('fetch not available');
+
   const message = {
     to: token,
     sound: 'default',
@@ -22,6 +24,9 @@ async function sendExpoNotification(token, title, body) {
   });
 
   const data = await response.json();
+  if (data?.data?.status === 'error') {
+    console.warn('[Notifications] Expo push error for token', token, ':', data.data.message);
+  }
   return data;
 }
 
@@ -53,7 +58,7 @@ async function sendSOSNotifications(patientId) {
   );
 
   const results = await Promise.all(notificationPromises);
-  const successCount = results.filter(r => r !== null).length;
+  const successCount = results.filter(r => r !== null && r?.data?.status !== 'error').length;
 
   console.log(`[Notifications] Sent SOS to ${successCount}/${caregiverDevices.length} caregivers for patient ${patientId}`);
 
@@ -85,7 +90,7 @@ async function sendBreachNotifications(patientId) {
     )
   );
 
-  const successCount = results.filter(r => r !== null).length;
+  const successCount = results.filter(r => r !== null && r?.data?.status !== 'error').length;
   console.log(`[Notifications] Sent breach alert to ${successCount}/${caregiverDevices.length} caregivers for patient ${patientId}`);
   return successCount;
 }

@@ -82,6 +82,8 @@ router.post('/safe', (req, res) => {
     const { patientId } = req.body;
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
     const db = getDb();
+    const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
+    if (!patient) return res.status(404).json({ error: 'Patient not found' });
     db.prepare('UPDATE patients SET last_safe_at = unixepoch() WHERE id = ?').run(patientId);
     return res.json({ success: true });
   } catch (err) {
@@ -122,7 +124,7 @@ router.patch('/breaches/:id/resolve', (req, res) => {
     const db = getDb();
     const breach = db.prepare('SELECT id FROM location_breaches WHERE id = ?').get(id);
     if (!breach) return res.status(404).json({ error: 'Breach not found' });
-    db.prepare('UPDATE location_breaches SET resolved_at = ? WHERE id = ?').run(Date.now(), id);
+    db.prepare('UPDATE location_breaches SET resolved_at = ? WHERE id = ?').run(Math.floor(Date.now() / 1000), id);
     return res.json({ success: true });
   } catch (err) {
     console.error('[Location] Resolve error:', err.message);

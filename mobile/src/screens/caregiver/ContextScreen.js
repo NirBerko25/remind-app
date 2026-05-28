@@ -207,8 +207,13 @@ export default function ContextScreen() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState('identity');
   const originalContextRef = useRef(null);
+  const saveSuccessTimerRef = useRef(null);
 
   useEffect(() => { loadContext(); }, [patientId]);
+
+  useEffect(() => {
+    return () => { clearTimeout(saveSuccessTimerRef.current); };
+  }, []);
 
   const loadContext = async () => {
     try {
@@ -266,7 +271,7 @@ export default function ContextScreen() {
       originalContextRef.current = JSON.stringify(context);
       setIsDirty(false);
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      saveSuccessTimerRef.current = setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
       setError('Could not save changes. Please try again.');
       Alert.alert('Save Failed', 'Could not save changes. Please try again.');

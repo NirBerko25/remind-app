@@ -109,15 +109,24 @@ function setupDatabase() {
   `);
 
   // Migrations — add columns that may not exist in older DBs
-  try { database.exec(`ALTER TABLE patient_context ADD COLUMN favorite_song TEXT`); } catch {}
-  try { database.exec(`ALTER TABLE patient_context ADD COLUMN language TEXT DEFAULT 'he'`); } catch {}
-  try { database.exec(`ALTER TABLE conversations ADD COLUMN tldr TEXT`); } catch {}
-  try { database.exec(`ALTER TABLE conversations ADD COLUMN summary TEXT`); } catch {}
-  try { database.exec(`ALTER TABLE sos_events ADD COLUMN resolved_at INTEGER`); } catch {}
-  try { database.exec(`ALTER TABLE location_breaches ADD COLUMN resolved_at INTEGER`); } catch {}
-  try { database.exec(`ALTER TABLE patients ADD COLUMN last_safe_at INTEGER DEFAULT 0`); } catch {}
-  try { database.exec(`ALTER TABLE conversations ADD COLUMN stimulation_photo_id TEXT`); } catch {}
-  try { database.exec(`ALTER TABLE patient_context ADD COLUMN home_cards TEXT`); } catch {}
+  function migrate(sql) {
+    try {
+      database.exec(sql);
+    } catch (err) {
+      if (/duplicate column/i.test(err.message)) return;
+      console.warn('[DB] Migration warning:', err.message);
+    }
+  }
+
+  migrate(`ALTER TABLE patient_context ADD COLUMN favorite_song TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN language TEXT DEFAULT 'he'`);
+  migrate(`ALTER TABLE conversations ADD COLUMN tldr TEXT`);
+  migrate(`ALTER TABLE conversations ADD COLUMN summary TEXT`);
+  migrate(`ALTER TABLE sos_events ADD COLUMN resolved_at INTEGER`);
+  migrate(`ALTER TABLE location_breaches ADD COLUMN resolved_at INTEGER`);
+  migrate(`ALTER TABLE patients ADD COLUMN last_safe_at INTEGER DEFAULT 0`);
+  migrate(`ALTER TABLE conversations ADD COLUMN stimulation_photo_id TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN home_cards TEXT`);
 
   // Seed default demo patient if not exists
   const existing = database.prepare('SELECT id FROM patients WHERE id = ?').get('demo-patient-1');

@@ -14,6 +14,10 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'patientId and message are required' });
     }
 
+    if (message.length > 2000) {
+      return res.status(400).json({ error: 'Message exceeds maximum length of 2000 characters' });
+    }
+
     const db = getDb();
 
     // Verify patient exists
@@ -36,38 +40,11 @@ router.post('/', async (req, res) => {
       }
     }
 
-    let photoContext = null;
-
     if (!activeConversationId) {
       activeConversationId = uuidv4();
-
-      // Pick a random photo for daily memory stimulation on new conversations
-      const stimPhoto = db.prepare(
-        'SELECT * FROM photos WHERE patient_id = ? ORDER BY RANDOM() LIMIT 1'
-      ).get(patientId);
-
       db.prepare(
-        'INSERT INTO conversations (id, patient_id, stimulation_photo_id) VALUES (?, ?, ?)'
-      ).run(activeConversationId, patientId, stimPhoto?.id || null);
-
-      if (stimPhoto) {
-        let keywords = [];
-        try { keywords = JSON.parse(stimPhoto.context_keywords); } catch {}
-        photoContext = { description: stimPhoto.description, contextKeywords: keywords };
-      }
-    } else {
-      // Carry the photo context for the life of the conversation
-      const conv = db.prepare(
-        'SELECT stimulation_photo_id FROM conversations WHERE id = ?'
-      ).get(activeConversationId);
-      if (conv?.stimulation_photo_id) {
-        const stimPhoto = db.prepare('SELECT * FROM photos WHERE id = ?').get(conv.stimulation_photo_id);
-        if (stimPhoto) {
-          let keywords = [];
-          try { keywords = JSON.parse(stimPhoto.context_keywords); } catch {}
-          photoContext = { description: stimPhoto.description, contextKeywords: keywords };
-        }
-      }
+        'INSERT INTO conversations (id, patient_id) VALUES (?, ?)'
+      ).run(activeConversationId, patientId);
     }
 
     // Save user message
@@ -82,7 +59,6 @@ router.post('/', async (req, res) => {
       message,
       conversationId: activeConversationId,
       currentZoneName: currentZoneName || null,
-      photoContext,
     });
 
     // Save assistant message
@@ -98,7 +74,7 @@ router.post('/', async (req, res) => {
     });
   } catch (err) {
     console.error('[Chat] Error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

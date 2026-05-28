@@ -50,15 +50,18 @@ export default function AlbumScreen() {
   const [saving, setSaving] = useState(false);
 
   const fileInputRef = useRef(null);
+  const mountedRef = useRef(true);
+  useEffect(() => { return () => { mountedRef.current = false; }; }, []);
 
   const loadPhotos = useCallback(async () => {
     try {
       const data = await getPhotos(patientId);
+      if (!mountedRef.current) return;
       setPhotos(data);
     } catch {
       // fail silently — empty state shown
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [patientId]);
 
@@ -217,9 +220,11 @@ export default function AlbumScreen() {
           </Text>
         )}
       </View>
-      <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item)} activeOpacity={0.8}>
-        <Ionicons name="trash-outline" size={16} color="rgba(255,255,255,0.8)" />
-      </TouchableOpacity>
+      <View onStartShouldSetResponder={() => true} onTouchEnd={(e) => e.stopPropagation()}>
+        <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item)} activeOpacity={0.8}>
+          <Ionicons name="trash-outline" size={16} color="rgba(255,255,255,0.8)" />
+        </TouchableOpacity>
+      </View>
     </TouchableOpacity>
   );
 

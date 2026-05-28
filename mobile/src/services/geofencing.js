@@ -46,10 +46,15 @@ export function isInsideZone(zone, lat, lng) {
     return haversineDistance(lat, lng, zone.latitude, zone.longitude) <= (zone.radius || 500);
   }
   if (zone.type === 'polygon') {
-    const coords =
-      typeof zone.coordinates === 'string'
-        ? JSON.parse(zone.coordinates)
-        : zone.coordinates || [];
+    let coords;
+    try {
+      coords =
+        typeof zone.coordinates === 'string'
+          ? JSON.parse(zone.coordinates)
+          : zone.coordinates || [];
+    } catch {
+      return false;
+    }
     return isPointInPolygon(lat, lng, coords);
   }
   return false;
@@ -79,8 +84,6 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
       const lastTs = lastRaw ? parseInt(lastRaw, 10) : 0;
       if (Date.now() - lastTs < BREACH_COOLDOWN_MS) return;
 
-      await AsyncStorage.setItem(BREACH_COOLDOWN_KEY, String(Date.now()));
-
       const patientIdRaw = await AsyncStorage.getItem('@remind_patient_id');
       const patientId = patientIdRaw
         ? patientIdRaw.replace(/^"|"$/g, '')
@@ -91,6 +94,8 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patientId, latitude, longitude }),
       });
+
+      await AsyncStorage.setItem(BREACH_COOLDOWN_KEY, String(Date.now()));
 
       console.log('[Geofence] Breach reported for patient', patientId);
     }
@@ -111,7 +116,8 @@ export async function startGeofencing() {
 
   const { status: bg } = await Location.requestBackgroundPermissionsAsync();
   if (bg !== 'granted') {
-    console.warn('[Geofence] Background permission denied — foreground-only monitoring active');
+    console.warn('[Geofence] Background permission denied');
+    return false;
   }
 
   const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);

@@ -13,7 +13,9 @@ if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.jpg';
+    const ALLOWED_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic'];
+    const rawExt = path.extname(file.originalname).toLowerCase();
+    const ext = ALLOWED_EXTS.includes(rawExt) ? rawExt : '.jpg';
     cb(null, `${uuidv4()}${ext}`);
   },
 });
@@ -43,6 +45,9 @@ router.get('/:patientId', (req, res) => {
 // GET /api/photos/:patientId/crisis
 router.get('/:patientId/crisis', (req, res) => {
   const db = getDb();
+  const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
+  if (!patient) return res.status(404).json({ error: 'Patient not found' });
+
   const photos = db.prepare(
     'SELECT * FROM photos WHERE patient_id = ? AND is_crisis_approved = 1 ORDER BY created_at DESC'
   ).all(req.params.patientId);
@@ -53,6 +58,9 @@ router.get('/:patientId/crisis', (req, res) => {
 // GET /api/photos/:patientId/random
 router.get('/:patientId/random', (req, res) => {
   const db = getDb();
+  const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
+  if (!patient) return res.status(404).json({ error: 'Patient not found' });
+
   const photo = db.prepare(
     'SELECT * FROM photos WHERE patient_id = ? ORDER BY RANDOM() LIMIT 1'
   ).get(req.params.patientId);
@@ -82,7 +90,11 @@ router.post('/:patientId', upload.single('image'), (req, res) => {
   if (req.file) {
     imageUrl = `/uploads/${req.file.filename}`;
   } else if (req.body.imageUrl) {
-    imageUrl = req.body.imageUrl;
+    const rawUrl = req.body.imageUrl;
+    if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
+      return res.status(400).json({ error: 'imageUrl must start with http:// or https://' });
+    }
+    imageUrl = rawUrl;
   } else {
     return res.status(400).json({ error: 'Image file or imageUrl is required' });
   }
