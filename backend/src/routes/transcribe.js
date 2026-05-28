@@ -3,6 +3,7 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { requireDevice } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -60,7 +61,7 @@ async function transcribeWithGemini(buffer, mimetype, language = 'he') {
 }
 
 // POST /api/transcribe
-router.post('/', upload.single('audio'), async (req, res) => {
+router.post('/', requireDevice, upload.single('audio'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No audio file provided. Use multipart form with "audio" field.' });

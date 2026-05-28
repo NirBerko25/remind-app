@@ -19,11 +19,11 @@ const Tab = createBottomTabNavigator();
 const HistoryStack = createNativeStackNavigator();
 
 function BackToRoleButton() {
-  const { clearRole } = useApp();
+  const { clearPatient } = useApp();
   return (
-    <TouchableOpacity onPress={clearRole} style={styles.backButton} activeOpacity={0.7}>
+    <TouchableOpacity onPress={clearPatient} style={styles.backButton} activeOpacity={0.7}>
       <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.9)" />
-      <Text style={styles.backButtonText}>Exit</Text>
+      <Text style={styles.backButtonText}>Patients</Text>
     </TouchableOpacity>
   );
 }

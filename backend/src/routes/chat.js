@@ -2,11 +2,12 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
 const { chat } = require('../services/claude');
+const { requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
 // POST /api/chat
-router.post('/', async (req, res) => {
+router.post('/', requireDevice, requirePatientAccess, async (req, res) => {
   try {
     const { patientId, message, conversationId, currentZoneName } = req.body;
 

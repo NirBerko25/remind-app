@@ -1,10 +1,11 @@
 const express = require('express');
 const { getDb } = require('../db/database');
+const { requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
 // GET /api/conversations/detail/:conversationId
-router.get('/detail/:conversationId', (req, res) => {
+router.get('/detail/:conversationId', requireDevice, (req, res) => {
   try {
     const { conversationId } = req.params;
     const db = getDb();
@@ -38,7 +39,7 @@ router.get('/detail/:conversationId', (req, res) => {
 });
 
 // GET /api/conversations/summary/:conversationId
-router.get('/summary/:conversationId', async (req, res) => {
+router.get('/summary/:conversationId', requireDevice, async (req, res) => {
   try {
     const { conversationId } = req.params;
     const db = getDb();
@@ -105,7 +106,7 @@ router.get('/summary/:conversationId', async (req, res) => {
 });
 
 // GET /api/conversations/:patientId
-router.get('/:patientId', (req, res) => {
+router.get('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
 
@@ -153,7 +154,7 @@ router.get('/:patientId', (req, res) => {
 });
 
 // DELETE /api/conversations/:patientId — clear all conversation history for a patient
-router.delete('/:patientId', (req, res) => {
+router.delete('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const db = getDb();

@@ -3,11 +3,12 @@ const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
 const { sendSOSNotifications } = require('../services/notifications');
 const { addClient, removeClient, emitToPatient } = require('../services/sseManager');
+const { requireDevice, requirePatientAccess, requireCaregiver } = require('../middleware/auth');
 
 const router = express.Router();
 
 // POST /api/sos
-router.post('/', async (req, res) => {
+router.post('/', requireDevice, requirePatientAccess, async (req, res) => {
   try {
     const { patientId } = req.body;
 
@@ -61,7 +62,7 @@ router.post('/', async (req, res) => {
 });
 
 // GET /api/sos/stream?patientId=xxx  — SSE endpoint for caregiver browsers
-router.get('/stream', (req, res) => {
+router.get('/stream', requireCaregiver, (req, res) => {
   const { patientId } = req.query;
   if (!patientId) {
     return res.status(400).json({ error: 'patientId query param is required' });
@@ -87,7 +88,7 @@ router.get('/stream', (req, res) => {
 });
 
 // GET /api/sos/alerts  — alert history for caregiver view
-router.get('/alerts', (req, res) => {
+router.get('/alerts', requireCaregiver, (req, res) => {
   try {
     const db = getDb();
     const alerts = db.prepare(`
@@ -105,7 +106,7 @@ router.get('/alerts', (req, res) => {
 });
 
 // PATCH /api/sos/alerts/:id/resolve  — mark an alert as handled
-router.patch('/alerts/:id/resolve', (req, res) => {
+router.patch('/alerts/:id/resolve', requireCaregiver, (req, res) => {
   try {
     const { id } = req.params;
     const db = getDb();
@@ -126,7 +127,7 @@ router.patch('/alerts/:id/resolve', (req, res) => {
 });
 
 // DELETE /api/sos/alerts?patientId=xxx — clear all SOS history for a patient
-router.delete('/alerts', (req, res) => {
+router.delete('/alerts', requireCaregiver, (req, res) => {
   try {
     const { patientId } = req.query;
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });

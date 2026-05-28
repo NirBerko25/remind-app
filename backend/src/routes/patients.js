@@ -1,6 +1,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
+const { requireCaregiver } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -26,7 +27,8 @@ router.get('/', (req, res) => {
 });
 
 // POST /api/patients
-router.post('/', (req, res) => {
+// NOTE: Patient creation is also available via POST /api/auth/patients (preferred — links to caregiver).
+router.post('/', requireCaregiver, (req, res) => {
   try {
     const { name, age } = req.body;
 

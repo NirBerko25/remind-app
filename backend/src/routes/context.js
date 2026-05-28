@@ -1,10 +1,11 @@
 const express = require('express');
 const { getDb } = require('../db/database');
+const { requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
 // GET /api/context/:patientId
-router.get('/:patientId', (req, res) => {
+router.get('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const db = getDb();
@@ -66,7 +67,7 @@ router.get('/:patientId', (req, res) => {
 });
 
 // PUT /api/context/:patientId
-router.put('/:patientId', (req, res) => {
+router.put('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const {

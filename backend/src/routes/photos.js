@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
+const { requireDevice, requirePatientAccess } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -30,7 +31,7 @@ const upload = multer({
 });
 
 // GET /api/photos/:patientId
-router.get('/:patientId', (req, res) => {
+router.get('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   const db = getDb();
   const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
   if (!patient) return res.status(404).json({ error: 'Patient not found' });
@@ -43,7 +44,7 @@ router.get('/:patientId', (req, res) => {
 });
 
 // GET /api/photos/:patientId/crisis
-router.get('/:patientId/crisis', (req, res) => {
+router.get('/:patientId/crisis', requireDevice, requirePatientAccess, (req, res) => {
   const db = getDb();
   const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
   if (!patient) return res.status(404).json({ error: 'Patient not found' });
@@ -56,7 +57,7 @@ router.get('/:patientId/crisis', (req, res) => {
 });
 
 // GET /api/photos/:patientId/random
-router.get('/:patientId/random', (req, res) => {
+router.get('/:patientId/random', requireDevice, requirePatientAccess, (req, res) => {
   const db = getDb();
   const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
   if (!patient) return res.status(404).json({ error: 'Patient not found' });
@@ -70,7 +71,7 @@ router.get('/:patientId/random', (req, res) => {
 });
 
 // POST /api/photos/:patientId
-router.post('/:patientId', upload.single('image'), (req, res) => {
+router.post('/:patientId', requireDevice, requirePatientAccess, upload.single('image'), (req, res) => {
   const db = getDb();
   const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(req.params.patientId);
   if (!patient) return res.status(404).json({ error: 'Patient not found' });
@@ -117,7 +118,7 @@ router.post('/:patientId', upload.single('image'), (req, res) => {
 });
 
 // PATCH /api/photos/:patientId/:photoId
-router.patch('/:patientId/:photoId', (req, res) => {
+router.patch('/:patientId/:photoId', requireDevice, requirePatientAccess, (req, res) => {
   const db = getDb();
   const photo = db.prepare(
     'SELECT * FROM photos WHERE id = ? AND patient_id = ?'
@@ -155,7 +156,7 @@ router.patch('/:patientId/:photoId', (req, res) => {
 });
 
 // DELETE /api/photos/:patientId/:photoId
-router.delete('/:patientId/:photoId', (req, res) => {
+router.delete('/:patientId/:photoId', requireDevice, requirePatientAccess, (req, res) => {
   const db = getDb();
   const photo = db.prepare(
     'SELECT * FROM photos WHERE id = ? AND patient_id = ?'

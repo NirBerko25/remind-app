@@ -6,12 +6,13 @@ const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
 const { sendBreachNotifications } = require('../services/notifications');
 const { emitToPatient } = require('../services/sseManager');
+const { requireDevice, requirePatientAccess, requireCaregiver } = require('../middleware/auth');
 
 const router = express.Router();
 
 // POST /api/location/breach
 // Called by the patient device when they exit all safe zones.
-router.post('/breach', async (req, res) => {
+router.post('/breach', requireDevice, requirePatientAccess, async (req, res) => {
   try {
     const { patientId, latitude, longitude } = req.body;
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
@@ -48,7 +49,7 @@ router.post('/breach', async (req, res) => {
 });
 
 // GET /api/location/breaches?patientId=xxx
-router.get('/breaches', (req, res) => {
+router.get('/breaches', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.query;
     const db = getDb();
@@ -77,7 +78,7 @@ router.get('/breaches', (req, res) => {
 });
 
 // POST /api/location/safe — patient device reports being inside a safe zone
-router.post('/safe', (req, res) => {
+router.post('/safe', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.body;
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
@@ -93,7 +94,7 @@ router.post('/safe', (req, res) => {
 });
 
 // GET /api/location/status/:patientId — returns breach + safe timestamps for status rail
-router.get('/status/:patientId', (req, res) => {
+router.get('/status/:patientId', requireDevice, requirePatientAccess, (req, res) => {
   try {
     const { patientId } = req.params;
     const db = getDb();
@@ -118,7 +119,7 @@ router.get('/status/:patientId', (req, res) => {
 });
 
 // PATCH /api/location/breaches/:id/resolve
-router.patch('/breaches/:id/resolve', (req, res) => {
+router.patch('/breaches/:id/resolve', requireCaregiver, (req, res) => {
   try {
     const { id } = req.params;
     const db = getDb();
@@ -133,7 +134,7 @@ router.patch('/breaches/:id/resolve', (req, res) => {
 });
 
 // DELETE /api/location/breaches?patientId=xxx — clear all breach history for a patient
-router.delete('/breaches', (req, res) => {
+router.delete('/breaches', requireCaregiver, (req, res) => {
   try {
     const { patientId } = req.query;
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
