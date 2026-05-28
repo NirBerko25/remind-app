@@ -24,13 +24,25 @@ function BackToRoleButton() {
   const navigation = useNavigation();
   const handlePress = async () => {
     await clearPatient();
-    // Works at any tab nesting depth — finds the named CaregiverStack navigator.
     navigation.getParent('CaregiverStack')?.navigate('PatientList');
   };
   return (
     <TouchableOpacity onPress={handlePress} style={styles.backButton} activeOpacity={0.7}>
       <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.9)" />
       <Text style={styles.backButtonText}>Patients</Text>
+    </TouchableOpacity>
+  );
+}
+
+function SettingsButton() {
+  const navigation = useNavigation();
+  return (
+    <TouchableOpacity
+      onPress={() => navigation.getParent('CaregiverStack')?.navigate('Settings')}
+      style={styles.settingsButton}
+      activeOpacity={0.7}
+    >
+      <Ionicons name="settings-outline" size={22} color="rgba(255,255,255,0.9)" />
     </TouchableOpacity>
   );
 }
@@ -75,7 +87,11 @@ function HistoryStackNavigator() {
       <HistoryStack.Screen
         name="HistoryList"
         component={HistoryScreen}
-        options={{ title: 'Conversation History', headerLeft: () => <BackToRoleButton /> }}
+        options={{
+          title: 'Conversation History',
+          headerLeft: () => <BackToRoleButton />,
+          headerRight: () => <SettingsButton />,
+        }}
       />
       <HistoryStack.Screen
         name="HistoryDetail"
@@ -147,6 +163,7 @@ export default function CaregiverNavigator() {
             headerTintColor: colors.white,
             headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
             headerLeft: () => <BackToRoleButton />,
+            headerRight: () => <SettingsButton />,
             tabBarIcon: ({ focused }) => (
               <TabIcon name="person-circle" label="Profile" focused={focused} />
             ),
@@ -162,6 +179,7 @@ export default function CaregiverNavigator() {
             headerTintColor: colors.white,
             headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
             headerLeft: () => <BackToRoleButton />,
+            headerRight: () => <SettingsButton />,
             tabBarIcon: ({ focused }) => (
               <TabIcon name="notifications" label="Alerts" focused={focused} badge={alertBadge} />
             ),
@@ -177,6 +195,7 @@ export default function CaregiverNavigator() {
             headerTintColor: colors.white,
             headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
             headerLeft: () => <BackToRoleButton />,
+            headerRight: () => <SettingsButton />,
             tabBarIcon: ({ focused }) => (
               <TabIcon name="map" label="Zones" focused={focused} />
             ),
@@ -202,6 +221,10 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.9)',
     fontSize: 15,
     fontWeight: '600',
+  },
+  settingsButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   tabBar: {
     backgroundColor: 'transparent',
