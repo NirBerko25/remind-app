@@ -46,7 +46,7 @@ function detectState(message) {
   return 'normal';
 }
 
-function buildSystemPrompt(context, currentZoneName, photoContext = null) {
+function buildSystemPrompt(context, currentZoneName) {
   const name = sanitizeForPrompt(context?.name || 'the patient');
   const age = context?.age || 'unknown age';
   const address = context?.address || 'address not provided';
@@ -84,27 +84,6 @@ function buildSystemPrompt(context, currentZoneName, photoContext = null) {
     ? `Patient's current location: inside the "${currentZoneName}" safe zone.`
     : 'Patient\'s current location: outside all known safe zones (or location unavailable).';
 
-  let photoStimulus = '';
-  if (photoContext) {
-    const safeDescription = sanitizeForPrompt(photoContext.description || '');
-    const safeKeywords = Array.isArray(photoContext.contextKeywords) && photoContext.contextKeywords.length > 0
-      ? photoContext.contextKeywords.map(k => sanitizeForPrompt(String(k))).join(', ')
-      : '';
-    const keywords = safeKeywords;
-    photoStimulus = `
-
----
-
-## MEMORY STIMULATION — TODAY'S PHOTO PROMPT
-A caregiver has uploaded a personal photo for ${name}. Use it to gently stimulate memory and conversation.
-Photo description: "${safeDescription}"${keywords ? `\nContext themes: ${keywords}` : ''}
-
-At the START of this conversation (first response only), naturally introduce this photo. Be warm, gentle, and curious. Example openers:
-- "Good morning! I found a beautiful picture from your past — ${safeDescription}. Do you remember this?"
-- "I was looking at some memories today and found something special. ${safeDescription}. Does this bring back any memories?"
-Use the themes [${keywords || safeDescription}] to ask specific follow-up questions about people, places, or feelings. Be gentle and positive — this is memory therapy.`;
-  }
-
   return `## LANGUAGE — MANDATORY
 You MUST respond in ${language} only. Every single word of your response must be in ${language}. Do not use English or any other language. Do not mix languages. This rule overrides everything else.
 
@@ -125,7 +104,7 @@ Caregiver instructions: ${baselineRules}
 
 ---
 
-${ALZHEIMER_RULES}${photoStimulus}
+${ALZHEIMER_RULES}
 
 ---
 
@@ -143,11 +122,11 @@ async function getConversationHistory(conversationId, limit = 20) {
   return messages.map(msg => ({ role: msg.role, content: msg.content }));
 }
 
-async function chat({ patientId, message, conversationId, currentZoneName, photoContext = null }) {
+async function chat({ patientId, message, conversationId, currentZoneName }) {
   const db = getDb();
 
   const context = db.prepare('SELECT * FROM patient_context WHERE patient_id = ?').get(patientId);
-  const systemPrompt = buildSystemPrompt(context, currentZoneName, photoContext);
+  const systemPrompt = buildSystemPrompt(context, currentZoneName);
 
   let history = [];
   if (conversationId) {
