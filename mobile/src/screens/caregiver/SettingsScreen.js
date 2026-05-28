@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, ScrollView, ActivityIndicator, Alert, Switch, Platform,
+  ScrollView, ActivityIndicator, Alert, Switch, Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
@@ -48,6 +49,7 @@ function SettingsRow({ icon, iconColor, label, sublabel, right, onPress, danger 
 
 export default function SettingsScreen({ navigation }) {
   const { caregiverName, logout } = useApp();
+  const insets = useSafeAreaInsets();
 
   const [name, setName]   = useState('');
   const [phone, setPhone] = useState('');
@@ -89,9 +91,7 @@ export default function SettingsScreen({ navigation }) {
     })();
   }, []);
 
-  const checkDirty = (newName, newPhone) => {
-    setIsDirty(newName !== origName || newPhone !== origPhone);
-  };
+  const checkDirty = (n, p) => setIsDirty(n !== origName || p !== origPhone);
 
   const handleSave = async () => {
     if (!isDirty) return;
@@ -110,18 +110,13 @@ export default function SettingsScreen({ navigation }) {
   };
 
   const toggleNotif = async (key, value, setter) => {
-    if (notifPermission !== 'granted' && value) {
-      if (Platform.OS !== 'web') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert(
-            'Notifications Blocked',
-            'Enable notifications in your device settings to receive alerts.',
-          );
-          return;
-        }
-        setNotifPermission(status);
+    if (notifPermission !== 'granted' && value && Platform.OS !== 'web') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Notifications Blocked', 'Enable notifications in your device settings.');
+        return;
       }
+      setNotifPermission(status);
     }
     setter(value);
     await AsyncStorage.setItem(key, String(value));
@@ -134,258 +129,254 @@ export default function SettingsScreen({ navigation }) {
     ]);
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
-    <SafeAreaView style={styles.container}>
-      <LinearGradient
-        colors={colors.gradientHeader}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={styles.hero}
-      >
-        <View style={styles.heroAvatar}>
-          <Ionicons name="person" size={26} color={colors.primaryDark} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.heroName} numberOfLines={1}>{name || caregiverName || 'Caregiver'}</Text>
-          <Text style={styles.heroEmail} numberOfLines={1}>{email}</Text>
-        </View>
-        {isDirty && (
-          <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>Unsaved</Text>
-          </View>
-        )}
-      </LinearGradient>
+    <KeyboardAvoidingView
+      style={styles.overlay}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* Dimmed backdrop — tap to close */}
+      <TouchableOpacity
+        style={styles.backdrop}
+        onPress={() => navigation.goBack()}
+        activeOpacity={1}
+      />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── Profile ── */}
-        <SectionLabel title="My Profile" icon="person-outline" />
-        <View style={styles.card}>
-          <View style={styles.inputRow}>
-            <Text style={styles.inputLabel}>Name</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={v => { setName(v); checkDirty(v, phone); }}
-              placeholder="Your full name"
-              placeholderTextColor={colors.textLight}
-              returnKeyType="next"
-            />
-          </View>
-          <View style={styles.cardDivider} />
-          <View style={styles.inputRow}>
-            <Text style={styles.inputLabel}>Phone</Text>
-            <TextInput
-              style={styles.input}
-              value={phone}
-              onChangeText={v => { setPhone(v); checkDirty(name, v); }}
-              placeholder="+972 54 000 0000"
-              placeholderTextColor={colors.textLight}
-              keyboardType="phone-pad"
-              returnKeyType="done"
-            />
-          </View>
-          <View style={styles.cardDivider} />
-          <View style={styles.inputRow}>
-            <Text style={styles.inputLabel}>Email</Text>
-            <Text style={styles.inputReadOnly}>{email}</Text>
-          </View>
-        </View>
-        <Text style={styles.hint}>Your phone number is shown to the patient as a call button.</Text>
+      {/* The card */}
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        {/* Drag handle */}
+        <View style={styles.handle} />
 
-        {isDirty && (
-          <TouchableOpacity
-            style={styles.saveBtn}
-            onPress={handleSave}
-            disabled={saving}
-            activeOpacity={0.85}
-          >
-            {saving ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <>
-                <Ionicons name="checkmark-circle" size={18} color="#fff" />
-                <Text style={styles.saveBtnText}>Save Changes</Text>
-              </>
-            )}
+        {/* Sheet header */}
+        <View style={styles.sheetHeader}>
+          <View>
+            <Text style={styles.sheetTitle}>Settings</Text>
+            <Text style={styles.sheetSubtitle}>{name || caregiverName || 'Caregiver'}</Text>
+          </View>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.closeBtn} activeOpacity={0.7}>
+            <Ionicons name="close" size={20} color={colors.textMuted} />
           </TouchableOpacity>
-        )}
-
-        {/* ── Notifications ── */}
-        <SectionLabel title="Notifications" icon="notifications-outline" />
-        {notifPermission !== 'granted' && Platform.OS !== 'web' && (
-          <View style={styles.permBanner}>
-            <Ionicons name="warning-outline" size={15} color="#92400E" />
-            <Text style={styles.permBannerText}>
-              Notifications are blocked. Enable them in device settings.
-            </Text>
-          </View>
-        )}
-        <View style={styles.card}>
-          <SettingsRow
-            icon="warning"
-            iconColor={colors.danger}
-            label="SOS Alerts"
-            sublabel="Notify when patient triggers an SOS"
-            right={
-              <Switch
-                value={notifSOS}
-                onValueChange={v => toggleNotif(NOTIF_KEYS.sos, v, setNotifSOS)}
-                trackColor={{ false: colors.borderLight, true: colors.danger + '55' }}
-                thumbColor={notifSOS ? colors.danger : colors.textLight}
-              />
-            }
-          />
-          <View style={styles.cardDivider} />
-          <SettingsRow
-            icon="location"
-            iconColor={colors.amber}
-            label="Location Breach Alerts"
-            sublabel="Notify when patient leaves a safe zone"
-            right={
-              <Switch
-                value={notifLocation}
-                onValueChange={v => toggleNotif(NOTIF_KEYS.location, v, setNotifLocation)}
-                trackColor={{ false: colors.borderLight, true: colors.amber + '55' }}
-                thumbColor={notifLocation ? colors.amber : colors.textLight}
-              />
-            }
-          />
         </View>
 
-        {/* ── Account ── */}
-        <SectionLabel title="Account" icon="shield-outline" />
-        <View style={styles.card}>
-          <SettingsRow
-            icon="log-out-outline"
-            iconColor={colors.danger}
-            label="Log Out"
-            danger
-            onPress={handleLogout}
-            right={<Ionicons name="chevron-forward" size={16} color={colors.textLight} />}
-          />
-        </View>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {loading ? (
+            <View style={styles.loadingWrap}>
+              <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+          ) : (
+            <>
+              {/* ── Profile ── */}
+              <SectionLabel title="My Profile" icon="person-outline" />
+              <View style={styles.card}>
+                <View style={styles.inputRow}>
+                  <Text style={styles.inputLabel}>Name</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={name}
+                    onChangeText={v => { setName(v); checkDirty(v, phone); }}
+                    placeholder="Your full name"
+                    placeholderTextColor={colors.textLight}
+                    returnKeyType="next"
+                  />
+                </View>
+                <View style={styles.cardDivider} />
+                <View style={styles.inputRow}>
+                  <Text style={styles.inputLabel}>Phone</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={phone}
+                    onChangeText={v => { setPhone(v); checkDirty(name, v); }}
+                    placeholder="+972 54 000 0000"
+                    placeholderTextColor={colors.textLight}
+                    keyboardType="phone-pad"
+                    returnKeyType="done"
+                  />
+                </View>
+                <View style={styles.cardDivider} />
+                <View style={styles.inputRow}>
+                  <Text style={styles.inputLabel}>Email</Text>
+                  <Text style={styles.inputReadOnly}>{email}</Text>
+                </View>
+              </View>
+              <Text style={styles.hint}>Your phone number is shown to the patient as a call button.</Text>
 
-        <View style={{ height: 48 }} />
-      </ScrollView>
-    </SafeAreaView>
+              {isDirty && (
+                <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
+                  {saving
+                    ? <ActivityIndicator color="#fff" size="small" />
+                    : <><Ionicons name="checkmark-circle" size={18} color="#fff" /><Text style={styles.saveBtnText}>Save Changes</Text></>
+                  }
+                </TouchableOpacity>
+              )}
+
+              {/* ── Notifications ── */}
+              <SectionLabel title="Notifications" icon="notifications-outline" />
+              {notifPermission !== 'granted' && Platform.OS !== 'web' && (
+                <View style={styles.permBanner}>
+                  <Ionicons name="warning-outline" size={15} color="#92400E" />
+                  <Text style={styles.permBannerText}>Notifications blocked — enable in device settings.</Text>
+                </View>
+              )}
+              <View style={styles.card}>
+                <SettingsRow
+                  icon="warning"
+                  iconColor={colors.danger}
+                  label="SOS Alerts"
+                  sublabel="Notify when patient triggers an SOS"
+                  right={
+                    <Switch
+                      value={notifSOS}
+                      onValueChange={v => toggleNotif(NOTIF_KEYS.sos, v, setNotifSOS)}
+                      trackColor={{ false: colors.borderLight, true: colors.danger + '55' }}
+                      thumbColor={notifSOS ? colors.danger : colors.textLight}
+                    />
+                  }
+                />
+                <View style={styles.cardDivider} />
+                <SettingsRow
+                  icon="location"
+                  iconColor={colors.amber}
+                  label="Location Breach Alerts"
+                  sublabel="Notify when patient leaves a safe zone"
+                  right={
+                    <Switch
+                      value={notifLocation}
+                      onValueChange={v => toggleNotif(NOTIF_KEYS.location, v, setNotifLocation)}
+                      trackColor={{ false: colors.borderLight, true: colors.amber + '55' }}
+                      thumbColor={notifLocation ? colors.amber : colors.textLight}
+                    />
+                  }
+                />
+              </View>
+
+              {/* ── Account ── */}
+              <SectionLabel title="Account" icon="shield-outline" />
+              <View style={styles.card}>
+                <SettingsRow
+                  icon="log-out-outline"
+                  iconColor={colors.danger}
+                  label="Log Out"
+                  danger
+                  onPress={handleLogout}
+                  right={<Ionicons name="chevron-forward" size={16} color={colors.textLight} />}
+                />
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-
-  hero: {
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(10, 20, 40, 0.55)',
+  },
+  sheet: {
+    backgroundColor: colors.background,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxHeight: '88%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 24,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderLight,
+    alignSelf: 'center',
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
     paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
   },
-  heroAvatar: {
-    width: 46, height: 46, borderRadius: 23,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    alignItems: 'center', justifyContent: 'center',
+  sheetTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.text,
+    letterSpacing: 0.2,
   },
-  heroName: { fontSize: 18, fontWeight: '800', color: '#fff', letterSpacing: 0.2 },
-  heroEmail: { fontSize: 13, color: 'rgba(255,255,255,0.7)', marginTop: 1 },
-  heroBadge: {
-    backgroundColor: '#FEF3C7', borderRadius: 20,
-    paddingHorizontal: 10, paddingVertical: 4,
+  sheetSubtitle: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2,
   },
-  heroBadgeText: { fontSize: 11, fontWeight: '700', color: '#92400E' },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingTop: 8 },
+  scrollContent: { padding: 16, paddingTop: 8, paddingBottom: 8 },
+
+  loadingWrap: { paddingVertical: 48, alignItems: 'center' },
 
   sectionLabel: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    marginTop: 24, marginBottom: 8, marginLeft: 4,
+    marginTop: 20, marginBottom: 8, marginLeft: 4,
   },
   sectionLabelText: {
-    fontSize: 11, fontWeight: '700', color: colors.textMuted,
-    letterSpacing: 0.9,
+    fontSize: 11, fontWeight: '700', color: colors.textMuted, letterSpacing: 0.9,
   },
 
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 22,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.borderLight,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
     elevation: 2,
   },
   cardDivider: { height: 1, backgroundColor: colors.borderLight, marginLeft: 16 },
 
   inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 14, gap: 12,
   },
-  inputLabel: {
-    width: 52,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  input: {
-    flex: 1,
-    fontSize: 16,
-    color: colors.text,
-    padding: 0,
-  },
-  inputReadOnly: {
-    flex: 1,
-    fontSize: 16,
-    color: colors.textMuted,
-  },
+  inputLabel: { width: 52, fontSize: 14, fontWeight: '700', color: colors.textMuted },
+  input: { flex: 1, fontSize: 16, color: colors.text, padding: 0 },
+  inputReadOnly: { flex: 1, fontSize: 16, color: colors.textMuted },
 
-  hint: {
-    fontSize: 12, color: colors.textMuted,
-    marginTop: 6, marginLeft: 4, lineHeight: 18,
-  },
+  hint: { fontSize: 12, color: colors.textMuted, marginTop: 6, marginLeft: 4, lineHeight: 18 },
 
   saveBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: 20,
-    paddingVertical: 14,
-    marginTop: 16,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: colors.primary, borderRadius: 16, paddingVertical: 13, marginTop: 14,
+    shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28, shadowRadius: 8, elevation: 5,
   },
-  saveBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  saveBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 
   permBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 12, padding: 12,
-    marginBottom: 8,
+    backgroundColor: '#FEF3C7', borderRadius: 12, padding: 11, marginBottom: 8,
     borderWidth: 1, borderColor: '#FDE68A',
   },
   permBannerText: { flex: 1, fontSize: 13, color: '#92400E', lineHeight: 18 },

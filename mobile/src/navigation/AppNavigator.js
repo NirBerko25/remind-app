@@ -43,12 +43,9 @@ function CaregiverStack() {
         name="Settings"
         component={SettingsScreen}
         options={{
-          presentation: 'formSheet',
-          headerShown: true,
-          headerTitle: 'Settings',
-          headerStyle: { backgroundColor: colors.primaryDark },
-          headerTintColor: colors.white,
-          headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
+          presentation: 'transparentModal',
+          animation: 'slide_from_bottom',
+          headerShown: false,
         }}
       />
     </Stack.Navigator>
