@@ -4,7 +4,6 @@ import {
   ScrollView, ActivityIndicator, Alert, Switch, Platform,
   KeyboardAvoidingView,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
@@ -49,7 +48,6 @@ function SettingsRow({ icon, iconColor, label, sublabel, right, onPress, danger 
 
 export default function SettingsScreen({ navigation }) {
   const { caregiverName, logout } = useApp();
-  const insets = useSafeAreaInsets();
 
   const [name, setName]   = useState('');
   const [phone, setPhone] = useState('');
@@ -142,7 +140,7 @@ export default function SettingsScreen({ navigation }) {
       />
 
       {/* The card */}
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+      <View style={styles.sheet}>
         {/* Drag handle */}
         <View style={styles.handle} />
 
@@ -275,7 +273,10 @@ export default function SettingsScreen({ navigation }) {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 60,
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -283,23 +284,17 @@ const styles = StyleSheet.create({
   },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '72%',
+    borderRadius: 28,
+    width: '100%',
+    maxHeight: '80%',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.18,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
     shadowRadius: 24,
     elevation: 24,
   },
   handle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.borderLight,
-    alignSelf: 'center',
-    marginTop: 12,
-    marginBottom: 4,
+    height: 0,
   },
   sheetHeader: {
     flexDirection: 'row',
