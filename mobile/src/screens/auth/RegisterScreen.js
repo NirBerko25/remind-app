@@ -21,7 +21,7 @@ export default function RegisterScreen({ navigation }) {
   const [appLanguage, setLangLocal] = useState(ctxLang || 'en');
 
   const handleRegister = async () => {
-    if (!name.trim() || !email.trim() || !password) {
+    if (!name.trim() || !email.trim() || !phone.trim() || !password) {
       Alert.alert('Missing fields', 'Please fill in all fields.');
       return;
     }
@@ -35,7 +35,7 @@ export default function RegisterScreen({ navigation }) {
     }
     setLoading(true);
     try {
-      const data = await authRegister(email.trim(), password, name.trim(), phone.trim() || undefined);
+      const data = await authRegister(email.trim(), password, name.trim(), phone.trim());
       await loginAsCaregiver(data);
       // If the user picked a different app language, persist it. setAppLanguage
       // reloads the app (~300ms later) so the new RTL direction takes effect.
@@ -92,7 +92,7 @@ export default function RegisterScreen({ navigation }) {
           <Text style={styles.label}>Email</Text>
           <TextInput style={styles.input} placeholder="your@email.com" placeholderTextColor={colors.textLight} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
 
-          <Text style={styles.label}>Phone Number <Text style={styles.labelOptional}>(optional)</Text></Text>
+          <Text style={styles.label}>Phone Number</Text>
           <TextInput style={styles.input} placeholder="+972 54 000 0000" placeholderTextColor={colors.textLight} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
 
           <Text style={styles.label}>Password</Text>
