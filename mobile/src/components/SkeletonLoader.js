@@ -7,8 +7,8 @@ function SkeletonBox({ style }) {
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: false }),
-        Animated.timing(opacity, { toValue: 0.4, duration: 700, useNativeDriver: false }),
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.4, duration: 700, useNativeDriver: true }),
       ])
     );
     anim.start();

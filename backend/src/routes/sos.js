@@ -56,7 +56,7 @@ router.post('/', async (req, res) => {
     });
   } catch (err) {
     console.error('[SOS] Error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -113,7 +113,10 @@ router.patch('/alerts/:id/resolve', (req, res) => {
     if (!alert) {
       return res.status(404).json({ error: 'Alert not found' });
     }
-    db.prepare('UPDATE sos_events SET resolved_at = ? WHERE id = ?').run(Date.now(), id);
+    if (alert.resolved_at) {
+      return res.status(400).json({ error: 'Alert is already resolved' });
+    }
+    db.prepare('UPDATE sos_events SET resolved_at = ? WHERE id = ?').run(Math.floor(Date.now() / 1000), id);
     console.log(`[SOS] Alert ${id} marked as resolved`);
     return res.json({ success: true });
   } catch (err) {

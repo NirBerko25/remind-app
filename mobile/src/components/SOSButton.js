@@ -8,6 +8,10 @@ export default function SOSButton({ onPress, disabled = false }) {
   const glowAnim = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
+    if (disabled) {
+      glowAnim.setValue(0.4);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(glowAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
@@ -16,7 +20,7 @@ export default function SOSButton({ onPress, disabled = false }) {
     );
     loop.start();
     return () => loop.stop();
-  }, []);
+  }, [disabled]);
 
   const handlePressIn = () => {
     Animated.spring(scaleAnim, { toValue: 0.96, useNativeDriver: true }).start();

@@ -33,7 +33,7 @@ router.get('/detail/:conversationId', (req, res) => {
     });
   } catch (err) {
     console.error('[History] Detail error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -100,7 +100,7 @@ router.get('/summary/:conversationId', async (req, res) => {
     return res.json({ tldr, summary, cached: false });
   } catch (err) {
     console.error('[Summary] Error:', err.message);
-    return res.status(500).json({ error: 'Could not generate summary', details: err.message });
+    return res.status(500).json({ error: 'Could not generate summary' });
   }
 });
 
@@ -148,7 +148,7 @@ router.get('/:patientId', (req, res) => {
     return res.json(result);
   } catch (err) {
     console.error('[History] Error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -163,16 +163,16 @@ router.delete('/:patientId', (req, res) => {
       return res.status(404).json({ error: 'Patient not found' });
     }
 
-    const conversations = db.prepare('SELECT id FROM conversations WHERE patient_id = ?').all(patientId);
-    const ids = conversations.map(c => c.id);
+    const countRow = db.prepare('SELECT COUNT(*) as cnt FROM conversations WHERE patient_id = ?').get(patientId);
+    const count = countRow?.cnt ?? 0;
 
-    if (ids.length > 0) {
-      const placeholders = ids.map(() => '?').join(',');
-      db.prepare(`DELETE FROM messages WHERE conversation_id IN (${placeholders})`).run(...ids);
-      db.prepare(`DELETE FROM conversations WHERE patient_id = ?`).run(patientId);
-    }
+    const deleteAll = db.transaction(() => {
+      db.prepare('DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE patient_id = ?)').run(patientId);
+      db.prepare('DELETE FROM conversations WHERE patient_id = ?').run(patientId);
+    });
+    deleteAll();
 
-    return res.json({ success: true, deleted: ids.length });
+    return res.json({ success: true, deleted: count });
   } catch (err) {
     console.error('[History] Clear error:', err.message);
     return res.status(500).json({ error: 'Internal server error' });

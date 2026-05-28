@@ -21,7 +21,7 @@ router.get('/', (req, res) => {
     })));
   } catch (err) {
     console.error('[Patients] GET Error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -32,6 +32,10 @@ router.post('/', (req, res) => {
 
     if (!name) {
       return res.status(400).json({ error: 'name is required' });
+    }
+
+    if (name.length > 200) {
+      return res.status(400).json({ error: 'name exceeds maximum length of 200 characters' });
     }
 
     const db = getDb();
@@ -56,7 +60,7 @@ router.post('/', (req, res) => {
     });
   } catch (err) {
     console.error('[Patients] POST Error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

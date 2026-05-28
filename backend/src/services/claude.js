@@ -3,10 +3,16 @@ const fs = require('fs');
 const path = require('path');
 const { getDb } = require('../db/database');
 
-const ALZHEIMER_RULES = fs.readFileSync(
-  path.join(__dirname, '../../ALZHEIMER_RULES.md'),
-  'utf8'
-);
+let ALZHEIMER_RULES;
+try {
+  ALZHEIMER_RULES = fs.readFileSync(
+    path.join(__dirname, '../../ALZHEIMER_RULES.md'),
+    'utf8'
+  );
+} catch (err) {
+  console.error('[Claude] Could not load ALZHEIMER_RULES.md:', err.message);
+  ALZHEIMER_RULES = 'Be gentle, patient, and reassuring at all times.';
+}
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
@@ -15,6 +21,7 @@ const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const EMERGENCY_KEYWORDS = [
   'emergency', 'help', 'hurt', 'pain', 'fell', 'danger', 'please help',
   'עזרה', 'חירום', 'כואב', 'כואבת', 'נפלתי', 'סכנה', 'עזרו לי',
+  'אני צריך עזרה', 'אני צריכה עזרה', 'לא טוב לי', 'קוראים לעזרה',
 ];
 const CONFUSION_KEYWORDS = [
   'lost', 'scared', "don't know", 'dont know', 'where am i', 'confused',
@@ -22,6 +29,11 @@ const CONFUSION_KEYWORDS = [
   'אבוד', 'אבודה', 'מפוחד', 'מפוחדת', 'לא יודע', 'לא יודעת',
   'איפה אני', 'בלבול', 'לבד', 'לא זוכר', 'לא זוכרת',
 ];
+
+function sanitizeForPrompt(str) {
+  if (typeof str !== 'string') return str;
+  return str.replace(/`/g, "'").replace(/"/g, '\\"');
+}
 
 function detectState(message) {
   const lowerMessage = message.toLowerCase();
@@ -35,7 +47,7 @@ function detectState(message) {
 }
 
 function buildSystemPrompt(context, currentZoneName, photoContext = null) {
-  const name = context?.name || 'the patient';
+  const name = sanitizeForPrompt(context?.name || 'the patient');
   const age = context?.age || 'unknown age';
   const address = context?.address || 'address not provided';
   const dailyRoutine = context?.daily_routine || 'routine not specified';
@@ -67,28 +79,30 @@ function buildSystemPrompt(context, currentZoneName, photoContext = null) {
     }
   }
 
-  const baselineRules = context?.baseline_rules || 'Speak slowly and clearly. Be patient and reassuring.';
+  const baselineRules = sanitizeForPrompt(context?.baseline_rules || 'Speak slowly and clearly. Be patient and reassuring.');
   const locationNote = currentZoneName
     ? `Patient's current location: inside the "${currentZoneName}" safe zone.`
     : 'Patient\'s current location: outside all known safe zones (or location unavailable).';
 
   let photoStimulus = '';
   if (photoContext) {
-    const keywords = Array.isArray(photoContext.contextKeywords) && photoContext.contextKeywords.length > 0
-      ? photoContext.contextKeywords.join(', ')
+    const safeDescription = sanitizeForPrompt(photoContext.description || '');
+    const safeKeywords = Array.isArray(photoContext.contextKeywords) && photoContext.contextKeywords.length > 0
+      ? photoContext.contextKeywords.map(k => sanitizeForPrompt(String(k))).join(', ')
       : '';
+    const keywords = safeKeywords;
     photoStimulus = `
 
 ---
 
 ## MEMORY STIMULATION — TODAY'S PHOTO PROMPT
 A caregiver has uploaded a personal photo for ${name}. Use it to gently stimulate memory and conversation.
-Photo description: "${photoContext.description}"${keywords ? `\nContext themes: ${keywords}` : ''}
+Photo description: "${safeDescription}"${keywords ? `\nContext themes: ${keywords}` : ''}
 
 At the START of this conversation (first response only), naturally introduce this photo. Be warm, gentle, and curious. Example openers:
-- "Good morning! I found a beautiful picture from your past — ${photoContext.description}. Do you remember this?"
-- "I was looking at some memories today and found something special. ${photoContext.description}. Does this bring back any memories?"
-Use the themes [${keywords || photoContext.description}] to ask specific follow-up questions about people, places, or feelings. Be gentle and positive — this is memory therapy.`;
+- "Good morning! I found a beautiful picture from your past — ${safeDescription}. Do you remember this?"
+- "I was looking at some memories today and found something special. ${safeDescription}. Does this bring back any memories?"
+Use the themes [${keywords || safeDescription}] to ask specific follow-up questions about people, places, or feelings. Be gentle and positive — this is memory therapy.`;
   }
 
   return `## LANGUAGE — MANDATORY

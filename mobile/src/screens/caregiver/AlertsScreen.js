@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   Modal,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -103,6 +104,8 @@ function AlertCard({ alert, onResolve }) {
       else await resolveAlert(alert.id || alert._id);
       onResolve(alert.id || alert._id);
     } catch (_) {
+      // error already swallowed; spinner cleared in finally
+    } finally {
       setResolving(false);
     }
   };
@@ -253,7 +256,7 @@ export default function AlertsScreen() {
       setLoading(false);
     }
     init();
-  }, []);
+  }, [patientId]);
 
   // SSE for live alerts
   useEffect(() => {
@@ -285,7 +288,7 @@ export default function AlertsScreen() {
 
     es.onerror = () => {};
     return () => { es.close(); sseRef.current = null; };
-  }, [patientId]);
+  }, [patientId, loadAlerts]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -300,8 +303,9 @@ export default function AlertsScreen() {
       setSections([]);
       setTotalCount(0);
       setShowClearConfirm(false);
-    } catch {
+    } catch (err) {
       setShowClearConfirm(false);
+      Alert.alert('Clear Failed', 'Could not clear alerts. Please try again.');
     } finally {
       setClearing(false);
     }

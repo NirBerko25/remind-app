@@ -30,6 +30,11 @@ const DEFAULT_REGION = {
 };
 
 const DRAW_MODES = { NONE: 'none', PIN: 'pin', POLYGON: 'polygon' };
+
+function safeParseCoords(raw) {
+  if (Array.isArray(raw)) return raw;
+  try { return JSON.parse(raw || '[]'); } catch { return []; }
+}
 const MAP_TYPES = ['standard', 'satellite', 'hybrid'];
 const MAP_TYPE_ICONS = { standard: '🗺️', satellite: '🛰️', hybrid: '🗾' };
 const WEB_MAP_FILTERS = {
@@ -96,7 +101,7 @@ export default function SafeZonesScreen() {
     getContext(patientId).then(ctx => {
       if (ctx?.name) setFetchedPatientName(ctx.name);
     }).catch(() => {});
-  }, [loadZones]);
+  }, [loadZones, patientId]);
 
   const centerOnCurrentLocation = async () => {
     try {
@@ -374,11 +379,7 @@ export default function SafeZonesScreen() {
             ) : (
               <Polygon
                 key={zone.id}
-                coordinates={
-                  Array.isArray(zone.coordinates)
-                    ? zone.coordinates
-                    : JSON.parse(zone.coordinates || '[]')
-                }
+                coordinates={safeParseCoords(zone.coordinates)}
                 fillColor="rgba(79,110,247,0.12)"
                 strokeColor={colors.primary}
                 strokeWidth={2}
@@ -435,9 +436,7 @@ export default function SafeZonesScreen() {
         {zones.map(zone => {
           const center = zone.type === 'circle'
             ? { latitude: zone.latitude, longitude: zone.longitude }
-            : polygonCentroid(
-                Array.isArray(zone.coordinates) ? zone.coordinates : JSON.parse(zone.coordinates || '[]')
-              );
+            : polygonCentroid(safeParseCoords(zone.coordinates));
           if (!center) return null;
           const pt = coordinateToPoint(center);
           if (!pt) return null;
@@ -590,7 +589,12 @@ export default function SafeZonesScreen() {
       </View>
 
       {/* Zone name modal */}
-      <Modal visible={nameModalVisible} transparent animationType="slide">
+      <Modal
+        visible={nameModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { setNameModalVisible(false); setDrawMode(DRAW_MODES.NONE); setPolygonVertices([]); setPendingPin(null); }}
+      >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.modalOverlay}

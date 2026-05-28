@@ -25,8 +25,12 @@ function resolveImageUrl(imageUrl) {
 
 export default function CrisisCarousel({ photos = [], onDismiss }) {
   const [index, setIndex] = useState(0);
+  const indexRef = useRef(0);
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const timerRef = useRef(null);
+
+  // Keep ref in sync with state
+  useEffect(() => { indexRef.current = index; }, [index]);
 
   const advance = (nextIndex) => {
     Animated.timing(fadeAnim, {
@@ -46,11 +50,8 @@ export default function CrisisCarousel({ photos = [], onDismiss }) {
   useEffect(() => {
     if (photos.length <= 1) return;
     timerRef.current = setInterval(() => {
-      setIndex((prev) => {
-        const next = (prev + 1) % photos.length;
-        advance(next);
-        return prev; // actual state update inside advance → setIndex
-      });
+      const next = (indexRef.current + 1) % photos.length;
+      advance(next);
     }, AUTO_ADVANCE_MS);
     return () => clearInterval(timerRef.current);
   }, [photos.length]);
@@ -60,11 +61,8 @@ export default function CrisisCarousel({ photos = [], onDismiss }) {
     advance(nextIndex);
     if (photos.length > 1) {
       timerRef.current = setInterval(() => {
-        setIndex((prev) => {
-          const next = (prev + 1) % photos.length;
-          advance(next);
-          return prev;
-        });
+        const next = (indexRef.current + 1) % photos.length;
+        advance(next);
       }, AUTO_ADVANCE_MS);
     }
   };

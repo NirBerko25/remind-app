@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import { registerDevice } from './api';
 
 // Configure notification behavior when app is in foreground
@@ -30,8 +31,12 @@ export async function requestNotificationPermissions() {
       return null;
     }
 
-    // Get Expo push token
-    const tokenData = await Notifications.getExpoPushTokenAsync();
+    // Get Expo push token (projectId required for standalone builds in SDK 49+)
+    const tokenData = await Notifications.getExpoPushTokenAsync(
+      Constants.expoConfig?.extra?.eas?.projectId
+        ? { projectId: Constants.expoConfig.extra.eas.projectId }
+        : {}
+    );
     const token = tokenData.data;
     console.log('[Notifications] Expo push token:', token);
     return token;

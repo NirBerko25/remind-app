@@ -103,6 +103,7 @@ export default function PatientHomeScreen() {
     setupAudio();
     return () => {
       stopSpeaking();
+      clearTimeout(speakFallbackRef.current);
     };
   }, []);
 
@@ -125,8 +126,9 @@ export default function PatientHomeScreen() {
           getSafeZones(patientId),
         ]);
 
-        updateZonesCache(zones);
+        await updateZonesCache(zones);
         if (!zones.length) return;
+        startGeofencing();
 
         const { latitude, longitude } = loc.coords;
         const currentZone = zones.find(z => isInsideZone(z, latitude, longitude));
@@ -520,11 +522,6 @@ export default function PatientHomeScreen() {
     setSosLoading(true);
     try {
       await triggerSOS(patientId);
-    } catch (err) {
-      console.error('SOS error:', err);
-      // Show success even if API fails — caregiver safety is priority
-    } finally {
-      setSosLoading(false);
       setSosModalVisible(false);
       setSosConfirmedVisible(true);
       speakText('Help is on the way. Your caregiver has been notified. Stay calm, you are safe.');
@@ -544,6 +541,12 @@ export default function PatientHomeScreen() {
           }
         })
         .catch(() => {});
+    } catch (err) {
+      console.error('SOS error:', err);
+      setSosModalVisible(false);
+      Alert.alert('Could not reach caregiver', 'Please call emergency services directly.');
+    } finally {
+      setSosLoading(false);
     }
   };
 

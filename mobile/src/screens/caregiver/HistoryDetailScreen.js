@@ -104,20 +104,21 @@ export default function HistoryDetailScreen({ route, navigation }) {
       const data = await getConversationDetail(conversationId);
       const msgs = data.messages || data || [];
       setMessages(Array.isArray(msgs) ? msgs : []);
+
+      // Only fetch summary if the main detail request succeeded
+      setSummaryLoading(true);
+      try {
+        const sumData = await getConversationSummary(conversationId);
+        setSummary(sumData.summary || sumData.tldr || null);
+      } catch (_) {
+        setSummary(null);
+      } finally {
+        setSummaryLoading(false);
+      }
     } catch (err) {
       setError('Could not load this conversation. Please try again.');
     } finally {
       setLoading(false);
-    }
-
-    setSummaryLoading(true);
-    try {
-      const data = await getConversationSummary(conversationId);
-      setSummary(data.summary || data.tldr || null);
-    } catch (_) {
-      setSummary(null);
-    } finally {
-      setSummaryLoading(false);
     }
   };
 
@@ -153,7 +154,7 @@ export default function HistoryDetailScreen({ route, navigation }) {
       <FlatList
         ref={flatListRef}
         data={renderList}
-        keyExtractor={(item) => item.id || item._id || item.id || String(item._index ?? item.label)}
+        keyExtractor={(item) => item.id || item._id || String(item._index ?? item.label)}
         renderItem={({ item }) => {
           if (item._type === 'divider') {
             return <DateDivider label={item.label} />;

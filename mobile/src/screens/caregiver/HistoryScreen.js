@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -203,8 +203,12 @@ export default function HistoryScreen({ navigation }) {
   const [totalCount, setTotalCount] = useState(0);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const summaryAbortRef = useRef(0);
 
   const loadConversations = useCallback(async (pid = selectedPatientId) => {
+    // Increment generation token so any in-flight summary callbacks from a
+    // previous call know they are stale and must not update state.
+    const generation = ++summaryAbortRef.current;
     try {
       setError(null);
       const data = await getConversations(pid);
@@ -215,12 +219,20 @@ export default function HistoryScreen({ navigation }) {
       convs.forEach((conv) => {
         const id = conv.id || conv._id;
         if (!id || !(conv.messages?.length > 0)) {
-          setTldrs(prev => ({ ...prev, [id]: null }));
+          if (summaryAbortRef.current === generation) {
+            setTldrs(prev => ({ ...prev, [id]: null }));
+          }
           return;
         }
         getConversationSummary(id)
-          .then(res => setTldrs(prev => ({ ...prev, [id]: res.tldr || null })))
-          .catch(() => setTldrs(prev => ({ ...prev, [id]: null })));
+          .then(res => {
+            if (summaryAbortRef.current !== generation) return;
+            setTldrs(prev => ({ ...prev, [id]: res.tldr || null }));
+          })
+          .catch(() => {
+            if (summaryAbortRef.current !== generation) return;
+            setTldrs(prev => ({ ...prev, [id]: null }));
+          });
       });
     } catch (err) {
       setError('Could not load conversations. Check your connection.');
@@ -241,7 +253,7 @@ export default function HistoryScreen({ navigation }) {
       setLoading(false);
     }
     init();
-  }, []);
+  }, [patientId]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -369,7 +381,7 @@ export default function HistoryScreen({ navigation }) {
       ) : (
         <SectionList
           sections={sections}
-          keyExtractor={(item) => item.id || item._id || String(Math.random())}
+          keyExtractor={(item, index) => item.id || item._id || String(index)}
           renderItem={({ item }) => (
             <ConversationCard
               item={item}

@@ -102,6 +102,8 @@ export default function AIFace({ micState = 'idle', mini = false }) {
   const loopRef       = useRef(null);
   const blinkRef      = useRef(null);
   const driftRef      = useRef(null);
+  const blinkGenRef   = useRef(0);
+  const driftGenRef   = useRef(0);
   const faceRef       = useRef(null);
   const faceCenterRef = useRef({ x: 0, y: 0 });
   const trackingRef   = useRef(true);
@@ -125,6 +127,8 @@ export default function AIFace({ micState = 'idle', mini = false }) {
   }, []);
 
   const stopAll = () => {
+    blinkGenRef.current += 1;
+    driftGenRef.current += 1;
     loopRef.current?.stop(); loopRef.current = null;
     clearTimeout(blinkRef.current); blinkRef.current = null;
     clearTimeout(driftRef.current); driftRef.current = null;
@@ -158,12 +162,18 @@ export default function AIFace({ micState = 'idle', mini = false }) {
   };
 
   const scheduleIdleBlink = () => {
-    blinkRef.current = setTimeout(() => doBlink(() => scheduleIdleBlink()), 1400 + Math.random() * 2400);
+    const gen = blinkGenRef.current;
+    blinkRef.current = setTimeout(() => {
+      if (blinkGenRef.current !== gen) return;
+      doBlink(() => scheduleIdleBlink());
+    }, 1400 + Math.random() * 2400);
   };
 
   const scheduleIdleDrift = () => {
     if (Platform.OS === 'web') return;
+    const gen = driftGenRef.current;
     driftRef.current = setTimeout(() => {
+      if (driftGenRef.current !== gen) return;
       const tx = (Math.random() - 0.5) * MAX_PUPIL * 1.2;
       const ty = (Math.random() - 0.5) * MAX_PUPIL * 0.7;
       Animated.parallel([

@@ -12,6 +12,9 @@ export default function VoiceButton({ state = 'idle', onPress, disabled = false 
     pulseAnim.stopAnimation();
     outerPulseAnim.stopAnimation();
     rotateAnim.stopAnimation();
+    pulseAnim.setValue(1);
+    outerPulseAnim.setValue(1);
+    rotateAnim.setValue(0);
 
     if (state === 'listening') {
       Animated.loop(
@@ -27,8 +30,6 @@ export default function VoiceButton({ state = 'idle', onPress, disabled = false 
         ])
       ).start();
     } else if (state === 'processing') {
-      pulseAnim.setValue(1);
-      outerPulseAnim.setValue(1);
       Animated.loop(
         Animated.timing(rotateAnim, { toValue: 1, duration: 1000, useNativeDriver: true })
       ).start();
@@ -39,10 +40,6 @@ export default function VoiceButton({ state = 'idle', onPress, disabled = false 
           Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
         ])
       ).start();
-    } else {
-      pulseAnim.setValue(1);
-      outerPulseAnim.setValue(1);
-      rotateAnim.setValue(0);
     }
   }, [state]);
 

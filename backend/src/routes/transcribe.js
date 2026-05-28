@@ -24,7 +24,7 @@ async function transcribeWithGroq(buffer, mimetype, originalname, language = 'he
 
   // Write buffer to temp file (Groq SDK needs a file stream)
   const ext = path.extname(originalname) || '.webm';
-  const tmpFile = path.join(os.tmpdir(), `remind-groq-${Date.now()}${ext}`);
+  const tmpFile = path.join(os.tmpdir(), `remind-groq-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
   fs.writeFileSync(tmpFile, buffer);
 
   try {

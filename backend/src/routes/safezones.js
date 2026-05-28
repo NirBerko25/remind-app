@@ -12,6 +12,9 @@ router.get('/:patientId', (req, res) => {
   try {
     const { patientId } = req.params;
     const db = getDb();
+    const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
+    if (!patient) return res.status(404).json({ error: 'Patient not found' });
+
     const zones = db.prepare(
       'SELECT * FROM safe_zones WHERE patient_id = ? ORDER BY created_at DESC'
     ).all(patientId);
@@ -36,6 +39,9 @@ router.post('/:patientId', (req, res) => {
 
     if (!name || !type) {
       return res.status(400).json({ error: 'name and type are required' });
+    }
+    if (type !== 'circle' && type !== 'polygon') {
+      return res.status(400).json({ error: "type must be 'circle' or 'polygon'" });
     }
     if (type === 'circle' && (latitude == null || longitude == null)) {
       return res.status(400).json({ error: 'latitude and longitude required for circle zones' });

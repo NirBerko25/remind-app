@@ -14,6 +14,10 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'patientId and message are required' });
     }
 
+    if (message.length > 2000) {
+      return res.status(400).json({ error: 'Message exceeds maximum length of 2000 characters' });
+    }
+
     const db = getDb();
 
     // Verify patient exists
@@ -98,7 +102,7 @@ router.post('/', async (req, res) => {
     });
   } catch (err) {
     console.error('[Chat] Error:', err.message);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
