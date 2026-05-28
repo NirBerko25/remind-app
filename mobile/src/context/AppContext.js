@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { I18nManager, NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveSecure, getSecure, deleteSecure } from '../services/storage';
 import { authLogout } from '../services/api';
@@ -13,7 +14,35 @@ const KEYS = {
   DEVICE_TOKEN:   'remind_device_token',
   PATIENT_ID:     'remind_patient_id',
   PATIENT_NAME:   'remind_patient_name',
+  APP_LANGUAGE:   'remind_app_language',
 };
+
+// Reload the JS bundle so that I18nManager.forceRTL takes effect. We try
+// expo-updates first (production), then fall back to DevSettings.reload (Expo
+// Go / dev). On web we just reload the window.
+async function reloadApp() {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location) {
+      window.location.reload();
+    }
+    return;
+  }
+  try {
+    // expo-updates is optional — only present in some Expo configs.
+    const Updates = require('expo-updates');
+    if (Updates && typeof Updates.reloadAsync === 'function') {
+      await Updates.reloadAsync();
+      return;
+    }
+  } catch (e) {
+    // expo-updates not installed — fall through
+  }
+  try {
+    NativeModules.DevSettings?.reload?.();
+  } catch (e) {
+    console.warn('[AppContext] Could not reload app:', e);
+  }
+}
 
 export function AppProvider({ children }) {
   const [isLoading, setIsLoading]             = useState(true);
@@ -27,11 +56,13 @@ export function AppProvider({ children }) {
   // Shared — which patient is active
   const [patientId, setPatientIdState]        = useState(null);
   const [patientName, setPatientNameState]    = useState(null);
+  // App-wide language ('he' | 'en'). Separate from patient.language (AI speaking voice).
+  const [appLanguage, setAppLanguageState]    = useState('en');
 
   useEffect(() => {
     (async () => {
       try {
-        const [at, rt, cid, cname, dt, pid, pname] = await Promise.all([
+        const [at, rt, cid, cname, dt, pid, pname, lang] = await Promise.all([
           getSecure(KEYS.ACCESS_TOKEN),
           getSecure(KEYS.REFRESH_TOKEN),
           getSecure(KEYS.CAREGIVER_ID),
@@ -39,6 +70,7 @@ export function AppProvider({ children }) {
           getSecure(KEYS.DEVICE_TOKEN),
           getSecure(KEYS.PATIENT_ID),
           getSecure(KEYS.PATIENT_NAME),
+          AsyncStorage.getItem(KEYS.APP_LANGUAGE),
         ]);
         if (at)    setAccessTokenState(at);
         if (rt)    setRefreshTokenState(rt);
@@ -47,6 +79,7 @@ export function AppProvider({ children }) {
         if (dt)    setDeviceTokenState(dt);
         if (pid)   setPatientIdState(pid);
         if (pname) setPatientNameState(pname);
+        if (lang === 'he' || lang === 'en') setAppLanguageState(lang);
       } catch (e) {
         console.error('[AppContext] load error', e);
       } finally {
@@ -54,6 +87,29 @@ export function AppProvider({ children }) {
       }
     })();
   }, []);
+
+  // Change app UI language. Persists to AsyncStorage, flips I18nManager.forceRTL
+  // to match, then reloads the app so the new layout direction takes effect.
+  const setAppLanguage = async (lang) => {
+    if (lang !== 'he' && lang !== 'en') return;
+    const isHebrew = lang === 'he';
+    setAppLanguageState(lang);
+    try {
+      await AsyncStorage.setItem(KEYS.APP_LANGUAGE, lang);
+    } catch (e) {
+      console.warn('[AppContext] Could not persist app language:', e);
+    }
+    try {
+      I18nManager.allowRTL(true);
+      if (I18nManager.isRTL !== isHebrew) {
+        I18nManager.forceRTL(isHebrew);
+      }
+    } catch (e) {
+      console.warn('[AppContext] forceRTL failed:', e);
+    }
+    // Give React a moment to render any success state before reloading.
+    setTimeout(() => { reloadApp(); }, 300);
+  };
 
   // Caregiver login — called with data from /auth/login or /auth/register
   const loginAsCaregiver = async ({ accessToken: at, refreshToken: rt, userId, name }) => {
@@ -167,6 +223,8 @@ export function AppProvider({ children }) {
       deviceToken, pairAsPatient, unpair,
       // Shared
       patientId, patientName, selectPatient, clearPatient,
+      // App language / direction
+      appLanguage, setAppLanguage, isRTL: appLanguage === 'he',
       // Legacy
       role, clearRole,
     }}>

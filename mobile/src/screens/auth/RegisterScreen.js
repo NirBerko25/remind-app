@@ -10,13 +10,15 @@ import { authRegister } from '../../services/api';
 import { colors } from '../../constants/colors';
 
 export default function RegisterScreen({ navigation }) {
-  const { loginAsCaregiver } = useApp();
+  const { loginAsCaregiver, setAppLanguage, appLanguage: ctxLang } = useApp();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
+  // Local language pick; persisted (with full reload) after the account is created.
+  const [appLanguage, setLangLocal] = useState(ctxLang || 'en');
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password) {
@@ -35,6 +37,11 @@ export default function RegisterScreen({ navigation }) {
     try {
       const data = await authRegister(email.trim(), password, name.trim(), phone.trim() || undefined);
       await loginAsCaregiver(data);
+      // If the user picked a different app language, persist it. setAppLanguage
+      // reloads the app (~300ms later) so the new RTL direction takes effect.
+      if (appLanguage !== ctxLang) {
+        await setAppLanguage(appLanguage);
+      }
     } catch (err) {
       Alert.alert('Registration failed', err.message || 'Please try again.');
     } finally {
@@ -54,6 +61,31 @@ export default function RegisterScreen({ navigation }) {
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.label, { marginTop: 0 }]}>App Language</Text>
+          <View style={styles.langCard}>
+            <TouchableOpacity
+              style={styles.langRow}
+              onPress={() => setLangLocal('he')}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.langRowText}>עברית — Hebrew</Text>
+              {appLanguage === 'he' && (
+                <Ionicons name="checkmark" size={18} color={colors.primary} />
+              )}
+            </TouchableOpacity>
+            <View style={styles.langDivider} />
+            <TouchableOpacity
+              style={styles.langRow}
+              onPress={() => setLangLocal('en')}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.langRowText}>English</Text>
+              {appLanguage === 'en' && (
+                <Ionicons name="checkmark" size={18} color={colors.primary} />
+              )}
+            </TouchableOpacity>
+          </View>
+
           <Text style={styles.label}>Your Name</Text>
           <TextInput style={styles.input} placeholder="Sarah Cohen" placeholderTextColor={colors.textLight} value={name} onChangeText={setName} autoComplete="name" />
 
@@ -97,4 +129,20 @@ const styles = StyleSheet.create({
   linkBtn: { alignItems: 'center', marginTop: 16 },
   linkText: { fontSize: 15, color: colors.textMuted },
   linkBold: { color: colors.primary, fontWeight: '700' },
+  langCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  langRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  langRowText: { fontSize: 16, color: colors.text, fontWeight: '500' },
+  langDivider: { height: 1, backgroundColor: colors.border, marginLeft: 16 },
 });

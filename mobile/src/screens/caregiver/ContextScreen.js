@@ -198,7 +198,7 @@ const TABS = [
 ];
 
 export default function ContextScreen() {
-  const { patientId } = useApp();
+  const { patientId, appLanguage, setAppLanguage } = useApp();
   const [context, setContext] = useState(DEFAULT_CONTEXT);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -423,6 +423,51 @@ export default function ContextScreen() {
                 </TouchableOpacity>
               </FormCard>
               <Text style={styles.hint}>The AI assistant will speak in this language.</Text>
+
+              <SectionLabel title="App Language" icon="phone-portrait-outline" />
+              <FormCard>
+                <TouchableOpacity
+                  style={styles.langRow}
+                  onPress={() => {
+                    if (appLanguage === 'he') return;
+                    Alert.alert(
+                      'Change app language?',
+                      'The app will restart to apply the new language.',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Restart', onPress: () => setAppLanguage('he') },
+                      ]
+                    );
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.langRowText}>עברית — Hebrew</Text>
+                  {appLanguage === 'he' && (
+                    <Ionicons name="checkmark" size={18} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.langRow}
+                  onPress={() => {
+                    if (appLanguage === 'en') return;
+                    Alert.alert(
+                      'Change app language?',
+                      'The app will restart to apply the new language.',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Restart', onPress: () => setAppLanguage('en') },
+                      ]
+                    );
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.langRowText}>English</Text>
+                  {appLanguage === 'en' && (
+                    <Ionicons name="checkmark" size={18} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+              </FormCard>
+              <Text style={styles.hint}>Changing the app language will restart the app.</Text>
 
               <SectionLabel title="Favorite Song" icon="musical-notes-outline" />
               <FormCard>
