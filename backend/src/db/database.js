@@ -168,6 +168,7 @@ function setupDatabase() {
   migrate(`ALTER TABLE patients ADD COLUMN last_safe_at INTEGER DEFAULT 0`);
   migrate(`ALTER TABLE conversations ADD COLUMN stimulation_photo_id TEXT`);
   migrate(`ALTER TABLE patient_context ADD COLUMN home_cards TEXT`);
+  migrate(`ALTER TABLE users ADD COLUMN phone TEXT`);
 
   // Seed default demo patient if not exists
   const existing = database.prepare('SELECT id FROM patients WHERE id = ?').get('demo-patient-1');
@@ -197,6 +198,23 @@ function setupDatabase() {
     );
 
     console.log('[DB] Seeded default demo patient: demo-patient-1');
+  }
+
+  // Link any registered demo accounts to demo-patient-1
+  const demoEmails = ['nirberko2@gmail.com'];
+  for (const email of demoEmails) {
+    const demoUser = database.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (demoUser) {
+      const linked = database.prepare(
+        'SELECT 1 FROM caregiver_patients WHERE caregiver_id = ? AND patient_id = ?'
+      ).get(demoUser.id, 'demo-patient-1');
+      if (!linked) {
+        database.prepare(
+          'INSERT INTO caregiver_patients (caregiver_id, patient_id, role) VALUES (?, ?, ?)'
+        ).run(demoUser.id, 'demo-patient-1', 'owner');
+        console.log(`[DB] Linked demo caregiver ${email} → demo-patient-1`);
+      }
+    }
   }
 
   console.log('[DB] Database initialized at', DB_PATH);

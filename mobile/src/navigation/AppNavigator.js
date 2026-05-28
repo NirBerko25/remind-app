@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -35,7 +35,7 @@ function AuthStack() {
 
 function CaregiverStack() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator id="CaregiverStack" screenOptions={{ headerShown: false }}>
       <Stack.Screen name="PatientList" component={PatientListScreen} />
       <Stack.Screen name="CaregiverDashboard" component={CaregiverNavigator} />
     </Stack.Navigator>
@@ -47,24 +47,35 @@ export default function AppNavigator() {
     isLoading,
     accessToken,
     deviceToken,
-    patientId,
     refreshToken,
     updateAccessToken,
     updateRefreshToken,
     logout,
   } = useApp();
 
+  // Use refs so interceptor closures always read the latest values without
+  // requiring setAuthHandlers to be re-called on every change.
+  const accessTokenRef = useRef(accessToken);
+  const deviceTokenRef = useRef(deviceToken);
+  const refreshTokenRef = useRef(refreshToken);
+  const logoutRef = useRef(logout);
+  useEffect(() => { accessTokenRef.current = accessToken; }, [accessToken]);
+  useEffect(() => { deviceTokenRef.current = deviceToken; }, [deviceToken]);
+  useEffect(() => { refreshTokenRef.current = refreshToken; }, [refreshToken]);
+  useEffect(() => { logoutRef.current = logout; }, [logout]);
+
   useEffect(() => {
     setAuthHandlers({
-      getAccessToken: () => accessToken,
-      getRefreshToken: () => refreshToken,
+      // Send caregiver JWT first; fall back to device token for patient devices
+      getAccessToken: () => accessTokenRef.current || deviceTokenRef.current,
+      getRefreshToken: () => refreshTokenRef.current,
       onTokenRefreshed: async (at, rt) => {
         await updateAccessToken(at);
         await updateRefreshToken(rt);
       },
-      onAuthFailure: logout,
+      onAuthFailure: () => logoutRef.current(),
     });
-  }, [accessToken, refreshToken]);
+  }, []); // register once — refs always stay current
 
   if (isLoading) return <LoadingScreen />;
 

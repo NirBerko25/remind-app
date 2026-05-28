@@ -15,6 +15,16 @@ router.get('/detail/:conversationId', requireDevice, (req, res) => {
       return res.status(404).json({ error: 'Conversation not found' });
     }
 
+    if (req.patientDevice && req.patientDevice.patientId !== conversation.patient_id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    if (req.caregiver) {
+      const link = db.prepare(
+        'SELECT 1 FROM caregiver_patients WHERE caregiver_id = ? AND patient_id = ?'
+      ).get(req.caregiver.id, conversation.patient_id);
+      if (!link) return res.status(403).json({ error: 'Access denied' });
+    }
+
     const messages = db.prepare(`
       SELECT role, content, timestamp
       FROM messages
@@ -47,6 +57,16 @@ router.get('/summary/:conversationId', requireDevice, async (req, res) => {
     const conversation = db.prepare('SELECT id, patient_id, tldr, summary FROM conversations WHERE id = ?').get(conversationId);
     if (!conversation) {
       return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    if (req.patientDevice && req.patientDevice.patientId !== conversation.patient_id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    if (req.caregiver) {
+      const link = db.prepare(
+        'SELECT 1 FROM caregiver_patients WHERE caregiver_id = ? AND patient_id = ?'
+      ).get(req.caregiver.id, conversation.patient_id);
+      if (!link) return res.status(403).json({ error: 'Access denied' });
     }
 
     // Return cached summary if it exists

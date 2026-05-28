@@ -37,19 +37,25 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // Never retry auth endpoints — prevents infinite loops and spurious logouts
+    // on expected failures like wrong credentials or expired refresh tokens.
+    const isAuthPath = /^\/auth\/(login|register|refresh|logout|pair)(\/|$)/.test(originalRequest.url || '');
+    if (error.response?.status === 401 && !originalRequest._retry && !isAuthPath) {
       originalRequest._retry = true;
-      try {
-        const refreshToken = _getRefreshToken();
-        if (refreshToken) {
-          const res = await apiClient.post('/auth/refresh', { refreshToken });
+      const currentRefreshToken = _getRefreshToken();
+      if (currentRefreshToken) {
+        try {
+          const res = await apiClient.post('/auth/refresh', { refreshToken: currentRefreshToken });
           const { accessToken, refreshToken: newRt } = res.data;
           if (_onTokenRefreshed) await _onTokenRefreshed(accessToken, newRt);
           originalRequest.headers.Authorization = `Bearer ${accessToken}`;
           return apiClient(originalRequest);
+        } catch {
+          if (_onAuthFailure) _onAuthFailure();
         }
-      } catch {}
-      if (_onAuthFailure) _onAuthFailure();
+      } else {
+        if (_onAuthFailure) _onAuthFailure();
+      }
     }
     const message = error.response?.data?.error || error.message || 'Network error';
     console.error(`[API Error] ${message}`, error.response?.status);
@@ -59,8 +65,13 @@ apiClient.interceptors.response.use(
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
-export async function authRegister(email, password, name) {
-  const response = await apiClient.post('/auth/register', { email, password, name });
+export async function authRegister(email, password, name, phone) {
+  const response = await apiClient.post('/auth/register', { email, password, name, phone: phone || undefined });
+  return response.data;
+}
+
+export async function getCaregiverContact(patientId) {
+  const response = await apiClient.get(`/patients/${patientId}/caregiver-contact`);
   return response.data;
 }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, KeyboardAvoidingView, Platform, ActivityIndicator, Alert,
+  SafeAreaView, KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,10 +15,12 @@ export default function LoginScreen({ navigation }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
 
   const handleLogin = async () => {
+    setError('');
     if (!email.trim() || !password) {
-      Alert.alert('Missing fields', 'Please enter your email and password.');
+      setError('Please enter your email and password.');
       return;
     }
     setLoading(true);
@@ -26,7 +28,14 @@ export default function LoginScreen({ navigation }) {
       const data = await authLogin(email.trim(), password);
       await loginAsCaregiver(data);
     } catch (err) {
-      Alert.alert('Login failed', err.message || 'Invalid email or password.');
+      const msg = err.message || '';
+      if (msg.toLowerCase().includes('invalid email or password') || msg.toLowerCase().includes('invalid')) {
+        setError('Incorrect email or password. Please try again.');
+      } else if (msg.toLowerCase().includes('network') || msg.toLowerCase().includes('timeout')) {
+        setError('Connection error. Check your internet and try again.');
+      } else {
+        setError(msg || 'Something went wrong. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -45,11 +54,11 @@ export default function LoginScreen({ navigation }) {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
         <Text style={styles.label}>Email</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, error && styles.inputError]}
           placeholder="your@email.com"
           placeholderTextColor={colors.textLight}
           value={email}
-          onChangeText={setEmail}
+          onChangeText={v => { setEmail(v); setError(''); }}
           autoCapitalize="none"
           keyboardType="email-address"
           autoComplete="email"
@@ -58,11 +67,11 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.label}>Password</Text>
         <View style={styles.passwordRow}>
           <TextInput
-            style={[styles.input, { flex: 1 }]}
+            style={[styles.input, { flex: 1 }, error && styles.inputError]}
             placeholder="••••••••"
             placeholderTextColor={colors.textLight}
             value={password}
-            onChangeText={setPassword}
+            onChangeText={v => { setPassword(v); setError(''); }}
             secureTextEntry={!showPassword}
             autoComplete="password"
           />
@@ -70,6 +79,13 @@ export default function LoginScreen({ navigation }) {
             <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={20} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
+
+        {error ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle" size={16} color="#dc2626" />
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        ) : null}
 
         <TouchableOpacity style={styles.primaryBtn} onPress={handleLogin} disabled={loading}>
           {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Sign In</Text>}
@@ -103,6 +119,9 @@ const styles = StyleSheet.create({
   form: { flex: 1, padding: 28 },
   label: { fontSize: 13, fontWeight: '700', color: colors.textMuted, marginBottom: 6, marginTop: 16, textTransform: 'uppercase', letterSpacing: 0.5 },
   input: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: colors.text },
+  inputError: { borderColor: '#dc2626', backgroundColor: '#fff5f5' },
+  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginTop: 12 },
+  errorText: { flex: 1, fontSize: 14, color: '#dc2626', fontWeight: '500' },
   passwordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   eyeBtn: { padding: 14 },
   primaryBtn: { backgroundColor: colors.primary, borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 28 },

@@ -12,6 +12,7 @@ import {
   Animated,
   Easing,
   Image,
+  Linking,
 } from 'react-native';
 import { Audio } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -25,7 +26,7 @@ import ConversationBubble from '../../components/ConversationBubble';
 import LocationStatusBanner from '../../components/LocationStatusBanner';
 import CrisisCarousel from '../../components/CrisisCarousel';
 import AIFace from '../../components/AIFace';
-import { sendMessage, transcribeAudio, triggerSOS, getContext, searchSong, getSafeZones, reportLocationBreach, reportLocationSafe, getCrisisPhotos, getPhotos } from '../../services/api';
+import { sendMessage, transcribeAudio, triggerSOS, getContext, searchSong, getSafeZones, reportLocationBreach, reportLocationSafe, getCrisisPhotos, getPhotos, getCaregiverContact } from '../../services/api';
 import { speakText, stopSpeaking, warmUpSpeech } from '../../services/speech';
 import { API_BASE_URL } from '../../constants/config';
 import { startGeofencing, stopGeofencing, updateZonesCache, isInsideZone } from '../../services/geofencing';
@@ -62,7 +63,7 @@ function getPhotoUrl(imageUrl) {
 }
 
 export default function PatientHomeScreen() {
-  const { patientName, patientId, clearRole } = useApp();
+  const { patientName, patientId, unpair } = useApp();
   const [micState, setMicState] = useState(MIC_STATES.IDLE);
   const [messages, setMessages] = useState([]);
   const [currentTime, setCurrentTime] = useState(getCurrentTime());
@@ -81,6 +82,7 @@ export default function PatientHomeScreen() {
   const [showMicPermModal, setShowMicPermModal] = useState(false);
   const [patientContext, setPatientContext] = useState(null);
   const [songVideoId, setSongVideoId] = useState(null);
+  const [caregiverContact, setCaregiverContact] = useState(null);
   const scrollViewRef = useRef(null);
 
   // Waveform animation bars
@@ -183,6 +185,14 @@ export default function PatientHomeScreen() {
         });
       })
       .catch(() => {}); // fail silently — context is optional
+  }, [patientId]);
+
+  // Fetch caregiver contact for the call button
+  useEffect(() => {
+    if (!patientId) return;
+    getCaregiverContact(patientId)
+      .then(data => setCaregiverContact(data))
+      .catch(() => {});
   }, [patientId]);
 
   const setupAudio = async () => {
@@ -423,16 +433,12 @@ export default function PatientHomeScreen() {
         mediaRecorder.onstop = async () => {
           stream.getTracks().forEach((t) => t.stop());
           const blob = new Blob(chunks, { type: mimeType });
-          const formData = new FormData();
-          formData.append('audio', blob, 'recording.webm');
-
           try {
-            const res = await fetch(`${API_BASE_URL}/transcribe`, {
-              method: 'POST',
-              body: formData,
-            });
-            const data = await res.json();
-            processTranscript(data.transcript || '');
+            // Use apiClient (via transcribeAudio) so the Authorization header is included
+            const blobUrl = URL.createObjectURL(blob);
+            const result = await transcribeAudio(blobUrl, patientContext?.language || 'he');
+            URL.revokeObjectURL(blobUrl);
+            processTranscript(result.transcript || '');
           } catch (err) {
             console.error('[Transcribe] error:', err);
             processTranscript('');
@@ -590,7 +596,7 @@ export default function PatientHomeScreen() {
 
       {/* ── Top bar ── */}
       <View style={styles.topBar}>
-        <TouchableOpacity style={styles.exitBtn} onPress={clearRole} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.exitBtn} onPress={unpair} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={14} color={colors.textMuted} />
           <Text style={styles.exitText}>Exit</Text>
         </TouchableOpacity>
@@ -755,9 +761,32 @@ export default function PatientHomeScreen() {
         )}
       </View>
 
-      {/* ── SOS button ── */}
+      {/* ── SOS + Call caregiver row ── */}
       <View style={styles.sosContainer}>
         <SOSButton onPress={handleSOSPress} />
+        {caregiverContact?.phone ? (
+          <View style={styles.callWrapper}>
+            <TouchableOpacity
+              style={styles.callBtn}
+              onPress={() => {
+                if (Platform.OS === 'web') {
+                  Alert.alert(
+                    `Call ${caregiverContact.name?.split(' ')[0] || 'Caregiver'}`,
+                    caregiverContact.phone
+                  );
+                  return;
+                }
+                Linking.openURL(`tel:${caregiverContact.phone}`);
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="call" size={26} color="#fff" />
+            </TouchableOpacity>
+            <Text style={styles.callLabel}>
+              Call {caregiverContact.name?.split(' ')[0] || 'Caregiver'}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       {/* SOS Confirmation Modal */}
@@ -1164,8 +1193,11 @@ const styles = StyleSheet.create({
   },
   stopButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
 
-  // SOS
-  sosContainer: { paddingHorizontal: 28, paddingBottom: 24, paddingTop: 48 },
+  // SOS + Call
+  sosContainer: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 28, paddingHorizontal: 28, paddingBottom: 24, paddingTop: 48 },
+  callWrapper: { alignItems: 'center', gap: 8 },
+  callBtn: { width: 68, height: 68, borderRadius: 34, backgroundColor: '#22c55e', alignItems: 'center', justifyContent: 'center', shadowColor: '#16a34a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 8 },
+  callLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '600', textAlign: 'center' },
   // Modals
   modalOverlay: {
     flex: 1,

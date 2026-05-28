@@ -31,7 +31,7 @@ function generateTokens(user) {
 // POST /auth/register
 router.post('/register', async (req, res) => {
   try {
-    const { email, password, name } = req.body;
+    const { email, password, name, phone } = req.body;
     if (!email || !password || !name) {
       return res.status(400).json({ error: 'email, password, and name are required' });
     }
@@ -46,8 +46,8 @@ router.post('/register', async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 12);
     const userId = uuidv4();
     db.prepare(
-      'INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)'
-    ).run(userId, email.toLowerCase().trim(), passwordHash, name.trim());
+      'INSERT INTO users (id, email, password_hash, name, phone) VALUES (?, ?, ?, ?, ?)'
+    ).run(userId, email.toLowerCase().trim(), passwordHash, name.trim(), phone?.trim() || null);
 
     const user = { id: userId, email: email.toLowerCase().trim() };
     const { accessToken, refreshToken } = generateTokens(user);
@@ -89,16 +89,24 @@ router.post('/refresh', (req, res) => {
     if (!refreshToken) return res.status(400).json({ error: 'refreshToken is required' });
 
     const db = getDb();
-    const stored = db.prepare(
-      'SELECT * FROM refresh_tokens WHERE token = ? AND expires_at > ?'
-    ).get(refreshToken, Math.floor(Date.now() / 1000));
+    const now = Math.floor(Date.now() / 1000);
+
+    // Atomically consume the token — prevents two concurrent requests from both
+    // passing the validity check and each issuing a separate new refresh token.
+    const consume = db.transaction(() => {
+      const row = db.prepare(
+        'SELECT * FROM refresh_tokens WHERE token = ? AND expires_at > ?'
+      ).get(refreshToken, now);
+      if (!row) return null;
+      db.prepare('DELETE FROM refresh_tokens WHERE token = ?').run(refreshToken);
+      return row;
+    });
+    const stored = consume();
     if (!stored) return res.status(401).json({ error: 'Invalid or expired refresh token' });
 
     const user = db.prepare('SELECT id, email, name FROM users WHERE id = ?').get(stored.user_id);
     if (!user) return res.status(401).json({ error: 'User not found' });
 
-    // Rotate: delete old, issue new
-    db.prepare('DELETE FROM refresh_tokens WHERE token = ?').run(refreshToken);
     const { accessToken, refreshToken: newRefreshToken } = generateTokens(user);
 
     return res.json({ accessToken, refreshToken: newRefreshToken });
@@ -179,18 +187,19 @@ router.post('/pair/generate', authenticate, requireCaregiver, (req, res) => {
     ).get(req.caregiver.id, patientId);
     if (!link) return res.status(403).json({ error: 'Access denied' });
 
-    // Generate unique 6-digit code
-    let code;
-    let attempts = 0;
-    do {
-      code = String(Math.floor(100000 + Math.random() * 900000));
-      attempts++;
-    } while (
-      db.prepare('SELECT 1 FROM pairing_codes WHERE code = ? AND expires_at > ?').get(code, Math.floor(Date.now() / 1000)) &&
-      attempts < 10
-    );
+    // Generate a unique 6-digit code — retry on collision, give up after 10 attempts
+    let code = null;
+    const now = Math.floor(Date.now() / 1000);
+    for (let i = 0; i < 10; i++) {
+      const candidate = String(Math.floor(100000 + Math.random() * 900000));
+      const collision = db.prepare(
+        'SELECT 1 FROM pairing_codes WHERE code = ? AND expires_at > ? AND used_at IS NULL'
+      ).get(candidate, now);
+      if (!collision) { code = candidate; break; }
+    }
+    if (!code) return res.status(503).json({ error: 'Could not generate a unique code, please try again' });
 
-    const expiresAt = Math.floor(Date.now() / 1000) + PAIRING_CODE_TTL_S;
+    const expiresAt = now + PAIRING_CODE_TTL_S;
     db.prepare(
       'INSERT OR REPLACE INTO pairing_codes (code, patient_id, expires_at) VALUES (?, ?, ?)'
     ).run(code, patientId, expiresAt);
@@ -218,10 +227,11 @@ router.post('/pair/redeem', (req, res) => {
     const patient = db.prepare('SELECT id, name FROM patients WHERE id = ?').get(pairing.patient_id);
     if (!patient) return res.status(404).json({ error: 'Patient not found' });
 
+    const canonicalCode = String(code).trim();
     const deviceToken = uuidv4();
     const redeemPairing = db.transaction(() => {
       db.prepare('INSERT INTO device_tokens (token, patient_id) VALUES (?, ?)').run(deviceToken, patient.id);
-      db.prepare('UPDATE pairing_codes SET used_at = ? WHERE code = ?').run(Math.floor(Date.now() / 1000), code);
+      db.prepare('UPDATE pairing_codes SET used_at = ? WHERE code = ?').run(Math.floor(Date.now() / 1000), canonicalCode);
     });
     redeemPairing();
 

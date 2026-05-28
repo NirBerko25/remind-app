@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveSecure, getSecure, deleteSecure } from '../services/storage';
+import { authLogout } from '../services/api';
 
 const AppContext = createContext(null);
 
@@ -55,15 +57,20 @@ export function AppProvider({ children }) {
 
   // Caregiver login — called with data from /auth/login or /auth/register
   const loginAsCaregiver = async ({ accessToken: at, refreshToken: rt, userId, name }) => {
+    // Clear any lingering patient device pairing so role resolves to 'caregiver'
+    setDeviceTokenState(null);
     setAccessTokenState(at);
     setRefreshTokenState(rt);
     setCaregiverIdState(userId);
     setCaregiverNameState(name);
     await Promise.all([
+      deleteSecure(KEYS.DEVICE_TOKEN),
       saveSecure(KEYS.ACCESS_TOKEN, at),
       saveSecure(KEYS.REFRESH_TOKEN, rt),
       saveSecure(KEYS.CAREGIVER_ID, userId),
       saveSecure(KEYS.CAREGIVER_NAME, name),
+      // Clear stale geofence patient reference left by a previous patient pairing
+      AsyncStorage.removeItem('@remind_patient_id').catch(() => {}),
     ]);
   };
 
@@ -87,16 +94,19 @@ export function AppProvider({ children }) {
       saveSecure(KEYS.DEVICE_TOKEN, dt),
       saveSecure(KEYS.PATIENT_ID, pid),
       saveSecure(KEYS.PATIENT_NAME, pname),
+      // Also write to AsyncStorage so the background geofence task can read it
+      AsyncStorage.setItem('@remind_patient_id', pid),
     ]);
   };
 
   // Caregiver selects a patient from the list
   const selectPatient = async (pid, pname) => {
+    const safeName = pname || null; // normalize empty/null/undefined → null
     setPatientIdState(pid);
-    setPatientNameState(pname);
+    setPatientNameState(safeName);
     await Promise.all([
       saveSecure(KEYS.PATIENT_ID, pid),
-      saveSecure(KEYS.PATIENT_NAME, pname ?? ''),
+      saveSecure(KEYS.PATIENT_NAME, safeName ?? ''),
     ]);
   };
 
@@ -110,15 +120,25 @@ export function AppProvider({ children }) {
     ]);
   };
 
-  // Full logout (caregiver)
+  // Full logout (caregiver) — invalidates server-side refresh token then clears local state
   const logout = async () => {
+    const rt = refreshToken;
     setAccessTokenState(null);
     setRefreshTokenState(null);
     setCaregiverIdState(null);
     setCaregiverNameState(null);
     setPatientIdState(null);
     setPatientNameState(null);
-    await Promise.all(Object.values(KEYS).map(k => deleteSecure(k).catch(() => {})));
+    await Promise.all([
+      deleteSecure(KEYS.ACCESS_TOKEN),
+      deleteSecure(KEYS.REFRESH_TOKEN),
+      deleteSecure(KEYS.CAREGIVER_ID),
+      deleteSecure(KEYS.CAREGIVER_NAME),
+      deleteSecure(KEYS.DEVICE_TOKEN),
+      deleteSecure(KEYS.PATIENT_ID),
+      deleteSecure(KEYS.PATIENT_NAME),
+    ].map(p => p.catch(() => {})));
+    if (rt) authLogout(rt).catch(() => {});
   };
 
   // Patient device unpair

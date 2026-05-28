@@ -218,7 +218,7 @@ function ClearConfirmModal({ visible, count, onConfirm, onCancel, clearing }) {
 }
 
 export default function AlertsScreen() {
-  const { patientId } = useApp();
+  const { patientId, accessToken } = useApp();
   const [sections, setSections] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -258,17 +258,19 @@ export default function AlertsScreen() {
     init();
   }, [patientId]);
 
-  // SSE for live alerts
+  // SSE for live alerts — pass token as query param since EventSource can't send headers.
+  // accessToken in deps so the stream reconnects automatically after a token refresh.
   useEffect(() => {
     if (!patientId || typeof EventSource === 'undefined') return;
-    const es = new EventSource(`${API_BASE_URL}/sos/stream?patientId=${patientId}`);
+    const url = `${API_BASE_URL}/sos/stream?patientId=${patientId}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`;
+    const es = new EventSource(url);
     sseRef.current = es;
 
     es.addEventListener('sos', (e) => {
       try {
         const data = JSON.parse(e.data);
         setLiveAlert(data);
-        loadAlerts();
+        loadAlerts().catch(() => {});
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           new Notification('🆘 SOS Alert', { body: data.message });
         }
@@ -279,7 +281,7 @@ export default function AlertsScreen() {
       try {
         const data = JSON.parse(e.data);
         setLiveBreach(data);
-        loadAlerts();
+        loadAlerts().catch(() => {});
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           new Notification('📍 Safe Zone Alert', { body: data.message });
         }
@@ -288,7 +290,7 @@ export default function AlertsScreen() {
 
     es.onerror = () => {};
     return () => { es.close(); sseRef.current = null; };
-  }, [patientId, loadAlerts]);
+  }, [patientId, accessToken, loadAlerts]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
