@@ -169,6 +169,14 @@ function setupDatabase() {
   migrate(`ALTER TABLE conversations ADD COLUMN stimulation_photo_id TEXT`);
   migrate(`ALTER TABLE patient_context ADD COLUMN home_cards TEXT`);
   migrate(`ALTER TABLE users ADD COLUMN phone TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN gender TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN wake_sleep_times TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN dietary_notes TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN physical_limitations TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN personality_notes TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN calm_phrases TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN favorite_topics TEXT`);
+  migrate(`ALTER TABLE patient_context ADD COLUMN avoid_topics TEXT`);
 
   // Seed default demo patient if not exists
   const existing = database.prepare('SELECT id FROM patients WHERE id = ?').get('demo-patient-1');

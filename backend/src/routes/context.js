@@ -35,30 +35,33 @@ router.get('/:patientId', requireDevice, requirePatientAccess, (req, res) => {
     }
 
     // Parse JSON fields
-    let family = null;
-    let medications = null;
-    let emergencyContacts = null;
-    let homeCards = null;
-
-    try { family = context.family ? JSON.parse(context.family) : null; } catch { family = context.family; }
-    try { medications = context.medications ? JSON.parse(context.medications) : null; } catch { medications = context.medications; }
-    try { emergencyContacts = context.emergency_contacts ? JSON.parse(context.emergency_contacts) : null; } catch { emergencyContacts = context.emergency_contacts; }
-    try { homeCards = context.home_cards ? JSON.parse(context.home_cards) : null; } catch { homeCards = null; }
+    const parseJ = (raw, fallback = null) => {
+      if (!raw) return fallback;
+      try { return JSON.parse(raw); } catch { return raw; }
+    };
 
     return res.json({
       patientId: context.patient_id,
       name: context.name,
       age: context.age,
-      family,
+      gender: context.gender || null,
+      family: parseJ(context.family),
       dailyRoutine: context.daily_routine,
-      medications,
+      wakeSleepTimes: context.wake_sleep_times || null,
+      dietaryNotes: context.dietary_notes || null,
+      physicalLimitations: context.physical_limitations || null,
+      medications: parseJ(context.medications),
       address: context.address,
-      emergencyContacts,
+      emergencyContacts: parseJ(context.emergency_contacts),
+      personalityNotes: context.personality_notes || null,
+      calmPhrases: context.calm_phrases || null,
+      favoriteTopics: parseJ(context.favorite_topics, []),
+      avoidTopics: parseJ(context.avoid_topics, []),
       baselineRules: context.baseline_rules,
       notes: context.notes,
       favoriteSong: context.favorite_song || null,
       language: context.language || 'he',
-      homeCards,
+      homeCards: parseJ(context.home_cards),
     });
   } catch (err) {
     console.error('[Context] GET Error:', err.message);
@@ -71,35 +74,23 @@ router.put('/:patientId', requireCaregiver, requirePatientAccess, (req, res) => 
   try {
     const { patientId } = req.params;
     const {
-      name,
-      age,
-      family,
-      dailyRoutine,
-      medications,
-      address,
-      emergencyContacts,
-      baselineRules,
-      notes,
-      favoriteSong,
-      language,
-      homeCards,
+      name, age, gender,
+      family, dailyRoutine, wakeSleepTimes, dietaryNotes, physicalLimitations,
+      medications, address, emergencyContacts,
+      personalityNotes, calmPhrases, favoriteTopics, avoidTopics,
+      baselineRules, notes,
+      favoriteSong, language, homeCards,
     } = req.body;
 
     const db = getDb();
 
-    // Verify patient exists
     const patient = db.prepare('SELECT id FROM patients WHERE id = ?').get(patientId);
     if (!patient) {
       return res.status(404).json({ error: 'Patient not found' });
     }
 
-    // Serialize JSON fields
-    const familyStr = family !== undefined ? JSON.stringify(family) : null;
-    const medicationsStr = medications !== undefined ? JSON.stringify(medications) : null;
-    const emergencyContactsStr = emergencyContacts !== undefined ? JSON.stringify(emergencyContacts) : null;
-    const homeCardsStr = homeCards !== undefined ? JSON.stringify(homeCards) : null;
+    const j = (v) => v !== undefined ? JSON.stringify(v) : null;
 
-    // Upsert context
     const existing = db.prepare('SELECT patient_id FROM patient_context WHERE patient_id = ?').get(patientId);
 
     if (existing) {
@@ -107,11 +98,19 @@ router.put('/:patientId', requireCaregiver, requirePatientAccess, (req, res) => 
         UPDATE patient_context SET
           name = COALESCE(?, name),
           age = COALESCE(?, age),
+          gender = COALESCE(?, gender),
           family = COALESCE(?, family),
           daily_routine = COALESCE(?, daily_routine),
+          wake_sleep_times = COALESCE(?, wake_sleep_times),
+          dietary_notes = COALESCE(?, dietary_notes),
+          physical_limitations = COALESCE(?, physical_limitations),
           medications = COALESCE(?, medications),
           address = COALESCE(?, address),
           emergency_contacts = COALESCE(?, emergency_contacts),
+          personality_notes = COALESCE(?, personality_notes),
+          calm_phrases = COALESCE(?, calm_phrases),
+          favorite_topics = COALESCE(?, favorite_topics),
+          avoid_topics = COALESCE(?, avoid_topics),
           baseline_rules = COALESCE(?, baseline_rules),
           notes = COALESCE(?, notes),
           favorite_song = COALESCE(?, favorite_song),
@@ -119,22 +118,34 @@ router.put('/:patientId', requireCaregiver, requirePatientAccess, (req, res) => 
           home_cards = COALESCE(?, home_cards)
         WHERE patient_id = ?
       `).run(
-        name ?? null, age ?? null, familyStr,
-        dailyRoutine ?? null, medicationsStr, address ?? null,
-        emergencyContactsStr, baselineRules ?? null, notes ?? null,
-        favoriteSong ?? null, language ?? null, homeCardsStr, patientId
+        name ?? null, age ?? null, gender ?? null,
+        j(family), dailyRoutine ?? null,
+        wakeSleepTimes ?? null, dietaryNotes ?? null, physicalLimitations ?? null,
+        j(medications), address ?? null, j(emergencyContacts),
+        personalityNotes ?? null, calmPhrases ?? null,
+        j(favoriteTopics), j(avoidTopics),
+        baselineRules ?? null, notes ?? null,
+        favoriteSong ?? null, language ?? null, j(homeCards),
+        patientId
       );
     } else {
       db.prepare(`
         INSERT INTO patient_context (
-          patient_id, name, age, family, daily_routine,
-          medications, address, emergency_contacts, baseline_rules, notes, favorite_song, language, home_cards
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          patient_id, name, age, gender,
+          family, daily_routine, wake_sleep_times, dietary_notes, physical_limitations,
+          medications, address, emergency_contacts,
+          personality_notes, calm_phrases, favorite_topics, avoid_topics,
+          baseline_rules, notes, favorite_song, language, home_cards
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        patientId, name ?? null, age ?? null, familyStr,
-        dailyRoutine ?? null, medicationsStr, address ?? null,
-        emergencyContactsStr, baselineRules ?? null, notes ?? null,
-        favoriteSong ?? null, language ?? 'he', homeCardsStr
+        patientId, name ?? null, age ?? null, gender ?? null,
+        j(family), dailyRoutine ?? null,
+        wakeSleepTimes ?? null, dietaryNotes ?? null, physicalLimitations ?? null,
+        j(medications), address ?? null, j(emergencyContacts),
+        personalityNotes ?? null, calmPhrases ?? null,
+        j(favoriteTopics), j(avoidTopics),
+        baselineRules ?? null, notes ?? null,
+        favoriteSong ?? null, language ?? 'he', j(homeCards)
       );
     }
 

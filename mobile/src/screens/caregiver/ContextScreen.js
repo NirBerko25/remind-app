@@ -176,25 +176,26 @@ function AddFamilyRow({ onAdd }) {
 }
 
 const DEFAULT_CONTEXT = {
-  name: '',
-  age: '',
-  dailyRoutine: '',
+  name: '', age: '', gender: '',
+  language: 'he',
+  dailyRoutine: '', wakeSleepTimes: '', dietaryNotes: '', physicalLimitations: '',
   medications: [],
   familyMembers: [],
+  personalityNotes: '', calmPhrases: '',
+  favoriteTopics: [], avoidTopics: [],
   baselineRules: '',
   notes: '',
   favoriteSong: '',
-  language: 'he',
   homeCards: { medications: true, family: true, routine: true, notes: true },
 };
 
 const TABS = [
-  { key: 'identity', label: 'Identity', icon: 'person-outline' },
-  { key: 'routine',  label: 'Routine',  icon: 'time-outline' },
-  { key: 'family',   label: 'Relations', icon: 'people-outline' },
-  { key: 'ai',       label: 'AI',       icon: 'sparkles-outline' },
-  { key: 'display',  label: 'Display',  icon: 'eye-outline' },
-  { key: 'album',    label: 'Album',    icon: 'images-outline' },
+  { key: 'profile',  label: 'Profile',    icon: 'person-outline' },
+  { key: 'daily',    label: 'Daily Life', icon: 'time-outline' },
+  { key: 'family',   label: 'Family',     icon: 'people-outline' },
+  { key: 'care',     label: 'Care Notes', icon: 'heart-outline' },
+  { key: 'display',  label: 'Display',    icon: 'eye-outline' },
+  { key: 'album',    label: 'Album',      icon: 'images-outline' },
 ];
 
 export default function ContextScreen() {
@@ -205,7 +206,7 @@ export default function ContextScreen() {
   const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [activeTab, setActiveTab] = useState('identity');
+  const [activeTab, setActiveTab] = useState('profile');
   const originalContextRef = useRef(null);
   const saveSuccessTimerRef = useRef(null);
 
@@ -223,17 +224,27 @@ export default function ContextScreen() {
       const normalized = {
         name: data.name || '',
         age: data.age ? String(data.age) : '',
+        gender: data.gender || '',
+        language: data.language || 'he',
         dailyRoutine: data.dailyRoutine || data.daily_routine || '',
+        wakeSleepTimes: data.wakeSleepTimes || data.wake_sleep_times || '',
+        dietaryNotes: data.dietaryNotes || data.dietary_notes || '',
+        physicalLimitations: data.physicalLimitations || data.physical_limitations || '',
         medications: Array.isArray(data.medications)
           ? data.medications.map((m) =>
               typeof m === 'string' ? m : [m.name, m.dosage, m.time].filter(Boolean).join(' ')
             )
           : [],
         familyMembers: Array.isArray(data.family) ? data.family : [],
+        personalityNotes: data.personalityNotes || data.personality_notes || '',
+        calmPhrases: data.calmPhrases || data.calm_phrases || '',
+        favoriteTopics: Array.isArray(data.favoriteTopics || data.favorite_topics)
+          ? (data.favoriteTopics || data.favorite_topics) : [],
+        avoidTopics: Array.isArray(data.avoidTopics || data.avoid_topics)
+          ? (data.avoidTopics || data.avoid_topics) : [],
         baselineRules: data.baselineRules || data.baseline_rules || '',
         notes: data.notes || '',
         favoriteSong: data.favoriteSong || '',
-        language: data.language || 'he',
         homeCards: data.homeCards || { medications: true, family: true, routine: true, notes: true },
       };
       setContext(normalized);
@@ -265,6 +276,14 @@ export default function ContextScreen() {
         ...context,
         family: context.familyMembers,
         age: context.age ? parseInt(context.age, 10) : undefined,
+        gender: context.gender || null,
+        wakeSleepTimes: context.wakeSleepTimes || null,
+        dietaryNotes: context.dietaryNotes || null,
+        physicalLimitations: context.physicalLimitations || null,
+        personalityNotes: context.personalityNotes || null,
+        calmPhrases: context.calmPhrases || null,
+        favoriteTopics: context.favoriteTopics,
+        avoidTopics: context.avoidTopics,
         favoriteSong: context.favoriteSong || null,
         homeCards: context.homeCards,
       });
@@ -373,8 +392,8 @@ export default function ContextScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── IDENTITY tab ── */}
-          {activeTab === 'identity' && (
+          {/* ── PROFILE tab ── */}
+          {activeTab === 'profile' && (
             <>
               <SectionLabel title="Basic Information" icon="person-outline" />
               <FormCard>
@@ -399,49 +418,40 @@ export default function ContextScreen() {
                 </CardField>
               </FormCard>
 
+              <SectionLabel title="Gender" icon="male-female-outline" />
+              <FormCard>
+                {['Male', 'Female', 'Other'].map((g) => (
+                  <TouchableOpacity
+                    key={g}
+                    style={styles.langRow}
+                    onPress={() => updateField('gender', context.gender === g ? '' : g)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.langRowText}>{g}</Text>
+                    {context.gender === g && (
+                      <Ionicons name="checkmark" size={18} color={colors.primary} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </FormCard>
+
               <SectionLabel title="Speaking Language" icon="globe-outline" />
               <FormCard>
-                <TouchableOpacity
-                  style={styles.langRow}
-                  onPress={() => updateField('language', 'he')}
-                  activeOpacity={0.7}
-                >
+                <TouchableOpacity style={styles.langRow} onPress={() => updateField('language', 'he')} activeOpacity={0.7}>
                   <Text style={styles.langRowText}>עברית — Hebrew</Text>
-                  {context.language === 'he' && (
-                    <Ionicons name="checkmark" size={18} color={colors.primary} />
-                  )}
+                  {context.language === 'he' && <Ionicons name="checkmark" size={18} color={colors.primary} />}
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.langRow}
-                  onPress={() => updateField('language', 'en')}
-                  activeOpacity={0.7}
-                >
+                <TouchableOpacity style={styles.langRow} onPress={() => updateField('language', 'en')} activeOpacity={0.7}>
                   <Text style={styles.langRowText}>English</Text>
-                  {context.language === 'en' && (
-                    <Ionicons name="checkmark" size={18} color={colors.primary} />
-                  )}
+                  {context.language === 'en' && <Ionicons name="checkmark" size={18} color={colors.primary} />}
                 </TouchableOpacity>
               </FormCard>
               <Text style={styles.hint}>The AI assistant will speak in this language.</Text>
-
-              <SectionLabel title="Favorite Song" icon="musical-notes-outline" />
-              <FormCard>
-                <CardField label="Song name">
-                  <FocusInput
-                    value={context.favoriteSong}
-                    onChangeText={(v) => updateField('favoriteSong', v)}
-                    placeholder="e.g. Yesterday by The Beatles"
-                    placeholderTextColor={colors.textLight}
-                    returnKeyType="done"
-                  />
-                </CardField>
-              </FormCard>
-              <Text style={styles.hint}>Played automatically during SOS alerts.</Text>
             </>
           )}
 
-          {/* ── ROUTINE tab ── */}
-          {activeTab === 'routine' && (
+          {/* ── DAILY LIFE tab ── */}
+          {activeTab === 'daily' && (
             <>
               <SectionLabel title="Daily Routine" icon="time-outline" />
               <FormCard>
@@ -449,10 +459,53 @@ export default function ContextScreen() {
                   <FocusInput
                     value={context.dailyRoutine}
                     onChangeText={(v) => updateField('dailyRoutine', v)}
-                    placeholder="Describe the patient's typical daily routine..."
+                    placeholder="Describe their typical day — morning rituals, meals, activities, rest times..."
                     placeholderTextColor={colors.textLight}
                     multiline
                     numberOfLines={6}
+                    textAlignVertical="top"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Wake & Sleep Times" icon="moon-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.wakeSleepTimes}
+                    onChangeText={(v) => updateField('wakeSleepTimes', v)}
+                    placeholder="e.g. Wakes at 7:00am, nap after lunch, in bed by 9:00pm"
+                    placeholderTextColor={colors.textLight}
+                    returnKeyType="done"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Dietary Notes" icon="nutrition-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.dietaryNotes}
+                    onChangeText={(v) => updateField('dietaryNotes', v)}
+                    placeholder="e.g. Diabetic diet, no salt, soft foods only, allergic to nuts"
+                    placeholderTextColor={colors.textLight}
+                    multiline
+                    numberOfLines={3}
+                    textAlignVertical="top"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Physical Limitations" icon="accessibility-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.physicalLimitations}
+                    onChangeText={(v) => updateField('physicalLimitations', v)}
+                    placeholder="e.g. Uses a walker, hard of hearing on the left, vision impaired"
+                    placeholderTextColor={colors.textLight}
+                    multiline
+                    numberOfLines={3}
                     textAlignVertical="top"
                   />
                 </CardField>
@@ -480,13 +533,27 @@ export default function ContextScreen() {
                   />
                 </CardField>
               </FormCard>
+
+              <SectionLabel title="Favorite Song" icon="musical-notes-outline" />
+              <FormCard>
+                <CardField label="Song name">
+                  <FocusInput
+                    value={context.favoriteSong}
+                    onChangeText={(v) => updateField('favoriteSong', v)}
+                    placeholder="e.g. Yesterday by The Beatles"
+                    placeholderTextColor={colors.textLight}
+                    returnKeyType="done"
+                  />
+                </CardField>
+              </FormCard>
+              <Text style={styles.hint}>Played automatically during SOS alerts.</Text>
             </>
           )}
 
           {/* ── FAMILY tab ── */}
           {activeTab === 'family' && (
             <>
-              <SectionLabel title="Relations" icon="people-outline" />
+              <SectionLabel title="Family Members & Relations" icon="people-outline" />
               <FormCard>
                 {context.familyMembers.length === 0 && (
                   <View style={styles.emptyCardRow}>
@@ -508,16 +575,16 @@ export default function ContextScreen() {
             </>
           )}
 
-          {/* ── AI tab ── */}
-          {activeTab === 'ai' && (
+          {/* ── CARE NOTES tab ── */}
+          {activeTab === 'care' && (
             <>
-              <SectionLabel title="Baseline Rules" icon="shield-checkmark-outline" />
+              <SectionLabel title="About Them" icon="person-circle-outline" />
               <FormCard>
                 <CardField>
                   <FocusInput
-                    value={context.baselineRules}
-                    onChangeText={(v) => updateField('baselineRules', v)}
-                    placeholder="Rules for the AI assistant (e.g. always remind to drink water)..."
+                    value={context.personalityNotes}
+                    onChangeText={(v) => updateField('personalityNotes', v)}
+                    placeholder="Who are they? Describe their personality, life story, career, passions, what makes them unique — the more the AI knows, the more personal the conversations..."
                     placeholderTextColor={colors.textLight}
                     multiline
                     numberOfLines={5}
@@ -526,16 +593,79 @@ export default function ContextScreen() {
                 </CardField>
               </FormCard>
 
-              <SectionLabel title="Additional Notes" icon="document-text-outline" />
+              <SectionLabel title="What Comforts Them" icon="heart-outline" />
               <FormCard>
                 <CardField>
                   <FocusInput
-                    value={context.notes}
-                    onChangeText={(v) => updateField('notes', v)}
-                    placeholder="Any additional notes for the AI assistant..."
+                    value={context.calmPhrases}
+                    onChangeText={(v) => updateField('calmPhrases', v)}
+                    placeholder={'Phrases, words, or topics that calm or reassure them.\ne.g. "You are safe and loved", talking about the garden, humming old songs'}
                     placeholderTextColor={colors.textLight}
                     multiline
-                    numberOfLines={4}
+                    numberOfLines={3}
+                    textAlignVertical="top"
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Topics They Love" icon="chatbubble-ellipses-outline" />
+              <Text style={styles.hint}>The AI will naturally bring these up in conversation.</Text>
+              <FormCard>
+                {context.favoriteTopics.length === 0 && (
+                  <View style={styles.emptyCardRow}>
+                    <Text style={styles.emptyCardText}>No topics added yet</Text>
+                  </View>
+                )}
+                {context.favoriteTopics.map((topic, index) => (
+                  <ListItemRow
+                    key={index}
+                    value={topic}
+                    index={index}
+                    onRemove={(i) => updateField('favoriteTopics', context.favoriteTopics.filter((_, k) => k !== i))}
+                  />
+                ))}
+                <CardField>
+                  <AddItemRow
+                    placeholder="e.g. Grandchildren, cooking, old movies, gardening"
+                    onAdd={(v) => updateField('favoriteTopics', [...context.favoriteTopics, v])}
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Topics to Avoid" icon="ban-outline" />
+              <Text style={styles.hint}>The AI will never raise these subjects.</Text>
+              <FormCard>
+                {context.avoidTopics.length === 0 && (
+                  <View style={styles.emptyCardRow}>
+                    <Text style={styles.emptyCardText}>No topics added yet</Text>
+                  </View>
+                )}
+                {context.avoidTopics.map((topic, index) => (
+                  <ListItemRow
+                    key={index}
+                    value={topic}
+                    index={index}
+                    onRemove={(i) => updateField('avoidTopics', context.avoidTopics.filter((_, k) => k !== i))}
+                  />
+                ))}
+                <CardField>
+                  <AddItemRow
+                    placeholder="e.g. Their late spouse, driving, money, recent losses"
+                    onAdd={(v) => updateField('avoidTopics', [...context.avoidTopics, v])}
+                  />
+                </CardField>
+              </FormCard>
+
+              <SectionLabel title="Care Instructions" icon="shield-checkmark-outline" />
+              <FormCard>
+                <CardField>
+                  <FocusInput
+                    value={context.baselineRules}
+                    onChangeText={(v) => updateField('baselineRules', v)}
+                    placeholder={'Specific guidance for the AI.\ne.g. "Never correct her when she confuses names", "Always remind him he is safe at home", "Keep responses under 2 sentences"'}
+                    placeholderTextColor={colors.textLight}
+                    multiline
+                    numberOfLines={5}
                     textAlignVertical="top"
                   />
                 </CardField>
