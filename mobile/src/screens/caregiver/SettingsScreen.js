@@ -282,10 +282,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10, 20, 40, 0.55)',
   },
   sheet: {
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: '88%',
+    maxHeight: '72%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.18,
