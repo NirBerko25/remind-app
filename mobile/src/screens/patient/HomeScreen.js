@@ -665,58 +665,55 @@ export default function PatientHomeScreen() {
             {(patientContext?.homeCards?.medications ?? true) && patientContext?.medications?.length > 0 && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.primary }]} />
-                <View style={styles.infoCardInner}>
+                <ScrollView style={styles.infoCardInner} showsVerticalScrollIndicator={false} nestedScrollEnabled>
                   <View style={styles.infoCardHeader}>
                     <Ionicons name="medical-outline" size={15} color={colors.primary} />
                     <Text style={styles.infoCardTitle}>Medications</Text>
                   </View>
-                  {patientContext.medications.slice(0, 4).map((med, i) => (
-                    <Text key={i} style={styles.infoCardItem} numberOfLines={1}>· {med}</Text>
+                  {patientContext.medications.map((med, i) => (
+                    <Text key={i} style={styles.infoCardItem}>· {med}</Text>
                   ))}
-                  {patientContext.medications.length > 4 && (
-                    <Text style={styles.infoCardMore}>+{patientContext.medications.length - 4} more</Text>
-                  )}
-                </View>
+                </ScrollView>
               </View>
             )}
             {(patientContext?.homeCards?.family ?? true) && patientContext?.familyMembers?.length > 0 && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.secondary }]} />
-                <View style={styles.infoCardInner}>
+                <ScrollView style={styles.infoCardInner} showsVerticalScrollIndicator={false} nestedScrollEnabled>
                   <View style={styles.infoCardHeader}>
                     <Ionicons name="people-outline" size={15} color={colors.secondary} />
                     <Text style={[styles.infoCardTitle, { color: colors.secondary }]}>Your Family</Text>
                   </View>
-                  {patientContext.familyMembers.slice(0, 4).map((m, i) => (
-                    <Text key={i} style={styles.infoCardItem} numberOfLines={1}>
+                  {patientContext.familyMembers.map((m, i) => (
+                    <Text key={i} style={styles.infoCardItem}>
                       · {m.name}{m.relation ? ` — ${m.relation}` : ''}
                     </Text>
                   ))}
-                </View>
+                </ScrollView>
               </View>
             )}
             {(patientContext?.homeCards?.routine ?? true) && !!patientContext?.dailyRoutine && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.amber }]} />
-                <View style={styles.infoCardInner}>
+                <ScrollView style={styles.infoCardInner} showsVerticalScrollIndicator={false} nestedScrollEnabled>
                   <View style={styles.infoCardHeader}>
                     <Ionicons name="time-outline" size={15} color={colors.amber} />
-                    <Text style={[styles.infoCardTitle, { color: colors.amber }]} numberOfLines={1}>Routine</Text>
+                    <Text style={[styles.infoCardTitle, { color: colors.amber }]}>Routine</Text>
                   </View>
-                  <Text style={styles.infoCardBody} numberOfLines={5}>{patientContext.dailyRoutine}</Text>
-                </View>
+                  <Text style={styles.infoCardBody}>{patientContext.dailyRoutine}</Text>
+                </ScrollView>
               </View>
             )}
             {(patientContext?.homeCards?.notes ?? true) && !!patientContext?.notes && (
               <View style={styles.infoCard}>
                 <View style={[styles.infoCardAccent, { backgroundColor: colors.textMuted }]} />
-                <View style={styles.infoCardInner}>
+                <ScrollView style={styles.infoCardInner} showsVerticalScrollIndicator={false} nestedScrollEnabled>
                   <View style={styles.infoCardHeader}>
                     <Ionicons name="document-text-outline" size={15} color={colors.textMuted} />
                     <Text style={[styles.infoCardTitle, { color: colors.textMuted }]}>Notes</Text>
                   </View>
-                  <Text style={styles.infoCardBody} numberOfLines={5}>{patientContext.notes}</Text>
-                </View>
+                  <Text style={styles.infoCardBody}>{patientContext.notes}</Text>
+                </ScrollView>
               </View>
             )}
           </View>
@@ -1121,7 +1118,6 @@ const styles = StyleSheet.create({
   },
   infoCardInner: {
     padding: 14,
-    flex: 1,
   },
   infoCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
   infoCardTitle: {
