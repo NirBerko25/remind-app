@@ -80,9 +80,37 @@ function buildSystemPrompt(context, currentZoneName) {
   }
 
   const baselineRules = sanitizeForPrompt(context?.baseline_rules || 'Speak slowly and clearly. Be patient and reassuring.');
+  const personalityNotes = sanitizeForPrompt(context?.personality_notes || '');
+  const calmPhrases = sanitizeForPrompt(context?.calm_phrases || '');
+
+  let favoriteTopicsStr = '';
+  try {
+    const ft = context?.favorite_topics ? JSON.parse(context.favorite_topics) : [];
+    if (Array.isArray(ft) && ft.length > 0) favoriteTopicsStr = ft.join(', ');
+  } catch { favoriteTopicsStr = context?.favorite_topics || ''; }
+
+  let avoidTopicsStr = '';
+  try {
+    const at = context?.avoid_topics ? JSON.parse(context.avoid_topics) : [];
+    if (Array.isArray(at) && at.length > 0) avoidTopicsStr = at.join(', ');
+  } catch { avoidTopicsStr = context?.avoid_topics || ''; }
+
+  const wakeSleepTimes = context?.wake_sleep_times || '';
+  const dietaryNotes = context?.dietary_notes || '';
+  const physicalLimitations = context?.physical_limitations || '';
+
   const locationNote = currentZoneName
     ? `Patient's current location: inside the "${currentZoneName}" safe zone.`
     : 'Patient\'s current location: outside all known safe zones (or location unavailable).';
+
+  const optionalLines = [
+    wakeSleepTimes       && `- Sleep schedule: ${wakeSleepTimes}`,
+    dietaryNotes         && `- Dietary notes: ${dietaryNotes}`,
+    physicalLimitations  && `- Physical considerations: ${physicalLimitations}`,
+    favoriteTopicsStr    && `- Topics they enjoy: ${favoriteTopicsStr}`,
+    avoidTopicsStr       && `- Topics to avoid (never bring these up): ${avoidTopicsStr}`,
+    calmPhrases          && `- What comforts them: ${calmPhrases}`,
+  ].filter(Boolean).join('\n');
 
   return `## LANGUAGE — MANDATORY
 You MUST respond in ${language} only. Every single word of your response must be in ${language}. Do not use English or any other language. Do not mix languages. This rule overrides everything else.
@@ -90,7 +118,7 @@ You MUST respond in ${language} only. Every single word of your response must be
 ---
 
 You are ReMind, a gentle and calm AI assistant helping ${name}.
-
+${personalityNotes ? `\nAbout ${name}: ${personalityNotes}\n` : ''}
 Patient context:
 - Name: ${name}
 - Age: ${age}
@@ -99,7 +127,7 @@ Patient context:
 - Daily routine: ${dailyRoutine}
 - Family: ${familyStr}
 - Medications (for context only — never mention these to the patient): ${medicationsStr}
-
+${optionalLines ? optionalLines + '\n' : ''}
 Caregiver instructions: ${baselineRules}
 
 ---

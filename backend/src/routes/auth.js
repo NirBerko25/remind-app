@@ -134,7 +134,7 @@ router.post('/logout', (req, res) => {
 router.get('/me', authenticate, requireCaregiver, (req, res) => {
   try {
     const db = getDb();
-    const user = db.prepare('SELECT id, email, name, created_at FROM users WHERE id = ?').get(req.caregiver.id);
+    const user = db.prepare('SELECT id, email, name, phone, created_at FROM users WHERE id = ?').get(req.caregiver.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     const patients = db.prepare(`
@@ -146,6 +146,24 @@ router.get('/me', authenticate, requireCaregiver, (req, res) => {
     `).all(req.caregiver.id);
 
     return res.json({ ...user, patients });
+  } catch (err) {
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// PUT /auth/me — update caregiver profile (name, phone)
+router.put('/me', authenticate, requireCaregiver, (req, res) => {
+  try {
+    const { name, phone } = req.body;
+    const db = getDb();
+    db.prepare(`
+      UPDATE users SET
+        name  = COALESCE(?, name),
+        phone = COALESCE(?, phone)
+      WHERE id = ?
+    `).run(name ?? null, phone ?? null, req.caregiver.id);
+    const updated = db.prepare('SELECT id, email, name, phone, created_at FROM users WHERE id = ?').get(req.caregiver.id);
+    return res.json(updated);
   } catch (err) {
     return res.status(500).json({ error: 'Internal server error' });
   }

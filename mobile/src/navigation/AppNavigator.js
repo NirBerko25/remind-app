@@ -12,6 +12,7 @@ import LoginScreen from '../screens/auth/LoginScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
 import PairingScreen from '../screens/auth/PairingScreen';
 import PatientListScreen from '../screens/caregiver/PatientListScreen';
+import SettingsScreen from '../screens/caregiver/SettingsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -38,6 +39,15 @@ function CaregiverStack() {
     <Stack.Navigator id="CaregiverStack" screenOptions={{ headerShown: false }}>
       <Stack.Screen name="PatientList" component={PatientListScreen} />
       <Stack.Screen name="CaregiverDashboard" component={CaregiverNavigator} />
+      <Stack.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{
+          presentation: 'transparentModal',
+          animation: 'slide_from_bottom',
+          headerShown: false,
+        }}
+      />
     </Stack.Navigator>
   );
 }

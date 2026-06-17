@@ -13,7 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../../context/AppContext';
 import { colors } from '../../constants/colors';
-import { getConversations, getMe, getConversationSummary, clearConversations } from '../../services/api';
+import { getConversations, getConversationSummary, clearConversations } from '../../services/api';
 import { SkeletonConversationCard } from '../../components/SkeletonLoader';
 
 const EMERGENCY_KEYWORDS = ['emergency', 'help', 'hurt', 'pain', 'fell', 'danger', 'please help'];
@@ -191,27 +191,22 @@ function ClearConfirmModal({ visible, count, onConfirm, onCancel, clearing }) {
 }
 
 export default function HistoryScreen({ navigation }) {
-  const { patientId, selectPatient } = useApp();
+  const { patientId, patientName } = useApp();
   const [sections, setSections] = useState([]);
-  const [patients, setPatients] = useState([]);
-  const [selectedPatientId, setSelectedPatientId] = useState(patientId);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [showPatientPicker, setShowPatientPicker] = useState(false);
   const [tldrs, setTldrs] = useState({});
   const [totalCount, setTotalCount] = useState(0);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
   const summaryAbortRef = useRef(0);
 
-  const loadConversations = useCallback(async (pid = selectedPatientId) => {
-    // Increment generation token so any in-flight summary callbacks from a
-    // previous call know they are stale and must not update state.
+  const loadConversations = useCallback(async () => {
     const generation = ++summaryAbortRef.current;
     try {
       setError(null);
-      const data = await getConversations(pid);
+      const data = await getConversations(patientId);
       const convs = Array.isArray(data) ? data : data.conversations || [];
       setTotalCount(convs.length);
       setSections(groupBySections(convs));
@@ -237,22 +232,14 @@ export default function HistoryScreen({ navigation }) {
     } catch (err) {
       setError('Could not load conversations. Check your connection.');
     }
-  }, [selectedPatientId]);
-
-  const loadPatients = useCallback(async () => {
-    try {
-      const me = await getMe();
-      setPatients(Array.isArray(me.patients) ? me.patients : []);
-    } catch {}
-  }, []);
+  }, [patientId]);
 
   useEffect(() => {
-    async function init() {
+    (async () => {
       setLoading(true);
-      await Promise.all([loadConversations(), loadPatients()]);
+      await loadConversations();
       setLoading(false);
-    }
-    init();
+    })();
   }, [patientId]);
 
   const handleRefresh = async () => {
@@ -261,20 +248,10 @@ export default function HistoryScreen({ navigation }) {
     setRefreshing(false);
   };
 
-  const handlePatientSelect = async (patient) => {
-    const pid = patient.id || patient._id;
-    setSelectedPatientId(pid);
-    await selectPatient(pid, patient.name);
-    setShowPatientPicker(false);
-    setLoading(true);
-    await loadConversations(pid);
-    setLoading(false);
-  };
-
   const handleConfirmClear = async () => {
     setClearing(true);
     try {
-      await clearConversations(selectedPatientId);
+      await clearConversations(patientId);
       setSections([]);
       setTldrs({});
       setTotalCount(0);
@@ -292,8 +269,6 @@ export default function HistoryScreen({ navigation }) {
       date: formatTime(conversation.createdAt || conversation.startedAt),
     });
   };
-
-  const selectedPatient = patients.find(p => (p.id || p._id) === selectedPatientId);
 
   return (
     <View style={styles.container}>
@@ -317,14 +292,7 @@ export default function HistoryScreen({ navigation }) {
             <Ionicons name="chatbubble-ellipses" size={20} color={colors.primaryDark} />
           </View>
           <View>
-            <TouchableOpacity
-              style={styles.patientChip}
-              onPress={() => setShowPatientPicker(!showPatientPicker)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.heroPatientName}>{selectedPatient?.name || selectedPatientId}</Text>
-              <Ionicons name={showPatientPicker ? 'chevron-up' : 'chevron-down'} size={13} color="rgba(255,255,255,0.7)" />
-            </TouchableOpacity>
+            <Text style={styles.heroPatientName}>{patientName || patientId}</Text>
             <Text style={styles.heroSub}>
               {totalCount > 0 ? `${totalCount} conversation${totalCount !== 1 ? 's' : ''}` : 'No conversations yet'}
             </Text>
@@ -342,29 +310,6 @@ export default function HistoryScreen({ navigation }) {
           </TouchableOpacity>
         )}
       </LinearGradient>
-
-      {/* Patient dropdown */}
-      {showPatientPicker && patients.length > 0 && (
-        <View style={styles.dropdown}>
-          {patients.map((patient) => {
-            const pid = patient.id || patient._id;
-            const isSelected = pid === selectedPatientId;
-            return (
-              <TouchableOpacity
-                key={pid}
-                style={styles.dropdownItem}
-                onPress={() => handlePatientSelect(patient)}
-              >
-                <View style={[styles.dropdownDot, isSelected && styles.dropdownDotActive]} />
-                <Text style={[styles.dropdownText, isSelected && styles.dropdownTextActive]}>
-                  {patient.name || pid}
-                </Text>
-                {isSelected && <Ionicons name="checkmark" size={16} color={colors.primary} />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
 
       {loading ? (
         <View style={styles.skeletonList}>
@@ -442,11 +387,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  patientChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
   heroPatientName: {
     fontSize: 17,
     fontWeight: '800',
@@ -475,42 +415,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: 'rgba(255,255,255,0.9)',
   },
-
-  // Dropdown
-  dropdown: {
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 6,
-    zIndex: 10,
-  },
-  dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-    gap: 10,
-  },
-  dropdownDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.border,
-  },
-  dropdownDotActive: { backgroundColor: colors.primary },
-  dropdownText: {
-    flex: 1,
-    fontSize: 16,
-    color: colors.text,
-    fontWeight: '500',
-  },
-  dropdownTextActive: { color: colors.primary, fontWeight: '700' },
 
   // Section headers
   sectionHeader: {

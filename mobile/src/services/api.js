@@ -99,6 +99,11 @@ export async function getMe() {
   return response.data;
 }
 
+export async function updateMe(name, phone) {
+  const response = await apiClient.put('/auth/me', { name, phone });
+  return response.data;
+}
+
 export async function createPatient(name, age) {
   const response = await apiClient.post('/auth/patients', { name, age });
   return response.data;
@@ -342,6 +347,11 @@ export async function deletePhoto(patientId, photoId) {
 
 export async function clearConversations(patientId) {
   const response = await apiClient.delete(`/conversations/${patientId}`);
+  return response.data;
+}
+
+export async function getAnalytics(patientId) {
+  const response = await apiClient.get(`/analytics/${patientId}`);
   return response.data;
 }
 
