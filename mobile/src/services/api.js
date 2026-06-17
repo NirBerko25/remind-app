@@ -350,6 +350,11 @@ export async function clearConversations(patientId) {
   return response.data;
 }
 
+export async function getAnalytics(patientId) {
+  const response = await apiClient.get(`/analytics/${patientId}`);
+  return response.data;
+}
+
 export async function clearAlerts(patientId) {
   await Promise.all([
     apiClient.delete(`/sos/alerts?patientId=${patientId}`),

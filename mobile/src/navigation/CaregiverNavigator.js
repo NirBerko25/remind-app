@@ -13,6 +13,7 @@ import HistoryDetailScreen from '../screens/caregiver/HistoryDetailScreen';
 import ContextScreen from '../screens/caregiver/ContextScreen';
 import AlertsScreen from '../screens/caregiver/AlertsScreen';
 import SafeZonesScreen from '../screens/caregiver/SafeZonesScreen';
+import InsightsScreen from '../screens/caregiver/InsightsScreen';
 import PatientStatusRail from '../components/PatientStatusRail';
 import { colors } from '../constants/colors';
 
@@ -198,6 +199,22 @@ export default function CaregiverNavigator() {
             headerRight: () => <SettingsButton />,
             tabBarIcon: ({ focused }) => (
               <TabIcon name="map" label="Zones" focused={focused} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Insights"
+          component={InsightsScreen}
+          options={{
+            headerShown: true,
+            headerTitle: 'Patient Insights',
+            headerStyle: { backgroundColor: colors.primaryDark },
+            headerTintColor: colors.white,
+            headerTitleStyle: { fontWeight: '700', fontSize: 18, color: colors.white },
+            headerLeft: () => <BackToRoleButton />,
+            headerRight: () => <SettingsButton />,
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="bar-chart" label="Insights" focused={focused} />
             ),
           }}
         />

@@ -18,6 +18,7 @@ const safezonesRouter = require('./routes/safezones');
 const locationRouter = require('./routes/location');
 const photosRouter = require('./routes/photos');
 const authRouter = require('./routes/auth');
+const analyticsRouter = require('./routes/analytics');
 const { authenticate } = require('./middleware/auth');
 
 const app = express();
@@ -47,6 +48,7 @@ app.use('/api/song', songRouter);
 app.use('/api/safezones', safezonesRouter);
 app.use('/api/location', locationRouter);
 app.use('/api/photos', photosRouter);
+app.use('/api/analytics', analyticsRouter);
 
 // 404 handler
 app.use((req, res) => {
