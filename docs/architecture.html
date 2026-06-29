@@ -1,0 +1,930 @@
+<title>ReMind — Technical Architecture</title>
+<meta name="description" content="System architecture, data flows, and engineering decisions behind ReMind — an AI voice companion for Alzheimer's patients.">
+
+<style>
+/* ── TOKENS ── */
+:root {
+  --ground:   #070D1A;
+  --surface:  #0E1829;
+  --surface2: #141F33;
+  --surface3: #1A2740;
+  --border:   rgba(62,143,240,0.13);
+  --border2:  rgba(62,143,240,0.22);
+  --blue:     #3E8FF0;
+  --blue-lt:  #7DBAFF;
+  --blue-dim: rgba(62,143,240,0.15);
+  --green:    #2DBD8E;
+  --green-dim:rgba(45,189,142,0.14);
+  --amber:    #E8A020;
+  --amber-dim:rgba(232,160,32,0.14);
+  --red:      #E85555;
+  --purple:   #9B72D0;
+  --text:     #C8D8F0;
+  --muted:    #5A7090;
+  --dim:      #3A4F6A;
+  --mono: 'SF Mono','Cascadia Code','Fira Code','Consolas',monospace;
+  --sans: -apple-system,'Helvetica Neue','Segoe UI',sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--sans);
+  background: var(--ground);
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.65;
+  min-height: 100vh;
+}
+
+/* ── LAYOUT ── */
+.shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* ── HEADER ── */
+.site-header {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--border);
+  padding: 22px 40px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  background: var(--ground);
+  z-index: 100;
+}
+.site-header-logo {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--blue);
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.site-header-logo::before {
+  content: '';
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+  display: block;
+  animation: blink 3s ease-in-out infinite;
+}
+@keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+.site-header-desc {
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-left: 1px solid var(--border2);
+  padding-left: 20px;
+}
+.badge {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  letter-spacing: 0.08em;
+}
+
+/* ── NAV ── */
+.side-nav {
+  padding: 36px 24px 36px 40px;
+  position: sticky;
+  top: 65px;
+  height: calc(100vh - 65px);
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nav-group {
+  margin-top: 20px;
+  margin-bottom: 4px;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.nav-group:first-child { margin-top: 0; }
+.nav-link {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  display: block;
+  transition: color 0.2s, background 0.2s;
+  border-left: 2px solid transparent;
+}
+.nav-link:hover { color: var(--text); background: var(--surface); }
+.nav-link.active { color: var(--blue-lt); border-left-color: var(--blue); background: var(--blue-dim); }
+
+/* ── MAIN ── */
+main {
+  padding: 48px 48px 80px 48px;
+  max-width: 880px;
+}
+
+/* ── SECTION ── */
+.arch-section {
+  margin-bottom: 72px;
+  scroll-margin-top: 90px;
+}
+.section-tag {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.section-tag::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text);
+  text-wrap: balance;
+  margin-bottom: 6px;
+  letter-spacing: -0.01em;
+}
+.section-sub {
+  font-size: 0.83rem;
+  color: var(--muted);
+  max-width: 580px;
+  margin-bottom: 28px;
+  line-height: 1.6;
+}
+
+/* ── ARCH DIAGRAM ── */
+.arch-diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.arch-layer {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.arch-layer + .arch-layer { margin-top: 0; }
+
+.arch-layer-header {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 9px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.arch-layer-header .dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.arch-layer-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* layer colors */
+.layer-mobile .arch-layer-header  { background: rgba(45,189,142,0.07); color: var(--green); }
+.layer-mobile .arch-layer-header .dot { background: var(--green); }
+.layer-mobile { border-color: rgba(45,189,142,0.18); }
+
+.layer-backend .arch-layer-header { background: rgba(62,143,240,0.07); color: var(--blue); }
+.layer-backend .arch-layer-header .dot { background: var(--blue); }
+.layer-backend { border-color: rgba(62,143,240,0.18); }
+
+.layer-external .arch-layer-header{ background: rgba(232,160,32,0.07); color: var(--amber); }
+.layer-external .arch-layer-header .dot { background: var(--amber); }
+.layer-external { border-color: rgba(232,160,32,0.18); }
+
+/* connector arrow between layers */
+.layer-connector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0;
+  gap: 8px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+}
+.layer-connector-line {
+  flex: 1;
+  max-width: 120px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border2), transparent);
+}
+
+/* node chips */
+.node {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.75rem;
+  transition: border-color 0.2s, background 0.2s;
+  cursor: default;
+}
+.node:hover { border-color: var(--border2); background: var(--surface3); }
+.node-name {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.node-sub {
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+.node.green  { border-color: rgba(45,189,142,0.2); }
+.node.blue   { border-color: rgba(62,143,240,0.2); }
+.node.amber  { border-color: rgba(232,160,32,0.2); }
+.node.purple { border-color: rgba(155,114,208,0.2); }
+.node.red    { border-color: rgba(232,85,85,0.2); }
+
+/* ── SEQUENCE DIAGRAM ── */
+.sequence {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.seq-step {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: start;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.15s;
+}
+.seq-step:last-child { border-bottom: none; }
+.seq-step:hover { background: var(--surface); }
+.seq-num {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  color: var(--dim);
+  padding-top: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.seq-body {}
+.seq-label {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+.seq-detail {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.seq-detail code {
+  font-family: var(--mono);
+  font-size: 0.71rem;
+  color: var(--blue-lt);
+  background: var(--blue-dim);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.seq-tag {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  align-self: center;
+}
+.seq-tag.green  { background: var(--green-dim); color: var(--green); }
+.seq-tag.blue   { background: var(--blue-dim);  color: var(--blue-lt); }
+.seq-tag.amber  { background: var(--amber-dim); color: var(--amber); }
+.seq-tag.red    { background: rgba(232,85,85,0.12); color: var(--red); }
+.seq-tag.purple { background: rgba(155,114,208,0.12); color: var(--purple); }
+
+/* ── KEYWORD TABLE ── */
+.kw-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.kw-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.kw-header {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kw-header.emergency { background: rgba(232,85,85,0.08);   color: var(--red); }
+.kw-header.confusion { background: rgba(232,160,32,0.08);  color: var(--amber); }
+.kw-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.emergency .kw-dot { background: var(--red); }
+.confusion .kw-dot { background: var(--amber); }
+.kw-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kw-pill {
+  font-family: var(--mono);
+  font-size: 0.67rem;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 8px;
+  color: var(--text);
+}
+.kw-pill.heb { color: var(--muted); font-size: 0.72rem; }
+
+/* ── DATA MODEL ── */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+thead { background: var(--surface2); }
+thead th {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+tbody tr { border-bottom: 1px solid var(--border); }
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: var(--surface); }
+tbody td { padding: 9px 14px; color: var(--text); vertical-align: top; }
+td:first-child { font-family: var(--mono); font-size: 0.72rem; color: var(--blue-lt); white-space: nowrap; }
+td code {
+  font-family: var(--mono);
+  font-size: 0.69rem;
+  color: var(--green);
+  background: var(--green-dim);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.type-pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  color: var(--muted);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* ── CALLOUT ── */
+.callout {
+  display: flex;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--blue);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+.callout.amber { border-left-color: var(--amber); }
+.callout.green { border-left-color: var(--green); }
+.callout strong { color: var(--text); }
+
+/* ── DIVIDER ── */
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 48px 0;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 720px) {
+  .shell { grid-template-columns: 1fr; }
+  .side-nav { display: none; }
+  .site-header { padding: 16px 20px; }
+  main { padding: 28px 20px 60px; }
+  .kw-grid { grid-template-columns: 1fr; }
+  .seq-step { grid-template-columns: 24px 1fr; }
+  .seq-tag { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+
+<!-- HEADER -->
+<div class="shell">
+<header class="site-header">
+  <div class="site-header-logo">remind / architecture</div>
+  <div class="site-header-desc">System design, data flows, and engineering decisions</div>
+  <span class="badge">2025–2026</span>
+</header>
+
+<!-- SIDE NAV -->
+<nav class="side-nav">
+  <span class="nav-group">Overview</span>
+  <a class="nav-link active" href="#overview">System Overview</a>
+  <a class="nav-link" href="#stack">Stack</a>
+
+  <span class="nav-group">Data Flows</span>
+  <a class="nav-link" href="#voice">Voice Pipeline</a>
+  <a class="nav-link" href="#geofence">Geofencing Engine</a>
+  <a class="nav-link" href="#sos">SOS &amp; Alerts</a>
+
+  <span class="nav-group">Intelligence</span>
+  <a class="nav-link" href="#llm">LLM Integration</a>
+  <a class="nav-link" href="#state">State Detection</a>
+
+  <span class="nav-group">Data</span>
+  <a class="nav-link" href="#schema">Database Schema</a>
+</nav>
+
+<!-- MAIN CONTENT -->
+<main>
+
+  <!-- SYSTEM OVERVIEW -->
+  <section class="arch-section" id="overview">
+    <div class="section-tag">System Architecture</div>
+    <h2>Three-layer system</h2>
+    <p class="section-sub">Expo React Native client communicates with a Node.js/Express backend over REST. The backend orchestrates two external AI providers and Expo's push notification service.</p>
+
+    <div class="arch-diagram">
+
+      <!-- Mobile layer -->
+      <div class="arch-layer layer-mobile">
+        <div class="arch-layer-header">
+          <span class="dot"></span>
+          Mobile — Expo React Native SDK 51
+        </div>
+        <div class="arch-layer-body">
+          <div class="node green">
+            <span class="node-name">PatientNavigator</span>
+            <span class="node-sub">HomeScreen · AIFace</span>
+          </div>
+          <div class="node green">
+            <span class="node-name">CaregiverNavigator</span>
+            <span class="node-sub">History · Alerts · SafeZones · Context</span>
+          </div>
+          <div class="node">
+            <span class="node-name">GeofencingService</span>
+            <span class="node-sub">expo-task-manager background task</span>
+          </div>
+          <div class="node">
+            <span class="node-name">api.js</span>
+            <span class="node-sub">Axios client → :3000</span>
+          </div>
+          <div class="node">
+            <span class="node-name">speech.js</span>
+            <span class="node-sub">expo-speech TTS</span>
+          </div>
+          <div class="node">
+            <span class="node-name">notifications.js</span>
+            <span class="node-sub">Expo push token registration</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer-connector">
+        <div class="layer-connector-line"></div>
+        HTTP / REST
+        <div class="layer-connector-line"></div>
+      </div>
+
+      <!-- Backend layer -->
+      <div class="arch-layer layer-backend">
+        <div class="arch-layer-header">
+          <span class="dot"></span>
+          Backend — Node.js + Express · port 3000
+        </div>
+        <div class="arch-layer-body">
+          <div class="node blue">
+            <span class="node-name">/api/chat</span>
+            <span class="node-sub">LLM conversation</span>
+          </div>
+          <div class="node blue">
+            <span class="node-name">/api/transcribe</span>
+            <span class="node-sub">STT → transcript</span>
+          </div>
+          <div class="node blue">
+            <span class="node-name">/api/sos</span>
+            <span class="node-sub">SOS trigger</span>
+          </div>
+          <div class="node blue">
+            <span class="node-name">/api/location</span>
+            <span class="node-sub">geofence breach</span>
+          </div>
+          <div class="node blue">
+            <span class="node-name">/api/safezones</span>
+            <span class="node-sub">CRUD safe zones</span>
+          </div>
+          <div class="node blue">
+            <span class="node-name">/api/context</span>
+            <span class="node-sub">patient profile</span>
+          </div>
+          <div class="node">
+            <span class="node-name">claude.js</span>
+            <span class="node-sub">Groq LLM + state detection</span>
+          </div>
+          <div class="node">
+            <span class="node-name">notifications.js</span>
+            <span class="node-sub">Expo Push sender</span>
+          </div>
+          <div class="node">
+            <span class="node-name">database.js</span>
+            <span class="node-sub">better-sqlite3 · remind.db</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer-connector">
+        <div class="layer-connector-line"></div>
+        HTTPS APIs
+        <div class="layer-connector-line"></div>
+      </div>
+
+      <!-- External layer -->
+      <div class="arch-layer layer-external">
+        <div class="arch-layer-header">
+          <span class="dot"></span>
+          External Services
+        </div>
+        <div class="arch-layer-body">
+          <div class="node amber">
+            <span class="node-name">Groq · whisper-large-v3-turbo</span>
+            <span class="node-sub">Speech-to-text (primary)</span>
+          </div>
+          <div class="node amber">
+            <span class="node-name">Groq · llama-3.3-70b-versatile</span>
+            <span class="node-sub">LLM conversation engine</span>
+          </div>
+          <div class="node">
+            <span class="node-name">Gemini 2.0 Flash</span>
+            <span class="node-sub">STT fallback</span>
+          </div>
+          <div class="node">
+            <span class="node-name">Expo Push API</span>
+            <span class="node-sub">exp.host/--/api/v2/push/send</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- STACK -->
+  <section class="arch-section" id="stack">
+    <div class="section-tag">Stack</div>
+    <h2>Dependencies</h2>
+    <p class="section-sub">Both sides of the system are JavaScript-based, minimising context switches and enabling shared types.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Package</th>
+            <th>Role</th>
+            <th>Side</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>groq-sdk</td><td>Whisper STT + Llama 3.3 70B chat completions</td><td><span class="type-pill">backend</span></td></tr>
+          <tr><td>@google/generative-ai</td><td>Gemini 2.0 Flash — STT fallback</td><td><span class="type-pill">backend</span></td></tr>
+          <tr><td>better-sqlite3</td><td>Synchronous SQLite — conversations, context, zones, events</td><td><span class="type-pill">backend</span></td></tr>
+          <tr><td>express + multer</td><td>REST API server + multipart audio upload handling</td><td><span class="type-pill">backend</span></td></tr>
+          <tr><td>expo-task-manager</td><td>OS-managed background location task for geofencing</td><td><span class="type-pill">mobile</span></td></tr>
+          <tr><td>expo-location</td><td>GPS polling in foreground and background</td><td><span class="type-pill">mobile</span></td></tr>
+          <tr><td>expo-speech</td><td>Text-to-speech playback of AI responses</td><td><span class="type-pill">mobile</span></td></tr>
+          <tr><td>expo-av</td><td>Audio recording from device microphone</td><td><span class="type-pill">mobile</span></td></tr>
+          <tr><td>react-native-maps</td><td>Interactive map for caregiver safe-zone editor</td><td><span class="type-pill">mobile</span></td></tr>
+          <tr><td>axios</td><td>HTTP client — all mobile → backend requests</td><td><span class="type-pill">mobile</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- VOICE PIPELINE -->
+  <section class="arch-section" id="voice">
+    <div class="section-tag">Data Flow · Voice</div>
+    <h2>Voice pipeline</h2>
+    <p class="section-sub">Each patient utterance travels through six stages — two network hops, two AI calls, one database write per turn.</p>
+
+    <div class="callout green">
+      <div><strong>STT fallback chain:</strong> Groq Whisper is tried first. If the request fails (network error, quota, outage), the same audio buffer is immediately re-sent to Gemini 2.0 Flash — zero user-visible impact.</div>
+    </div>
+
+    <div class="sequence">
+      <div class="seq-step">
+        <span class="seq-num">01</span>
+        <div class="seq-body">
+          <div class="seq-label">Record audio</div>
+          <div class="seq-detail">Patient taps mic. <code>expo-av</code> records to an in-memory buffer (webm/m4a). Recording stops on release.</div>
+        </div>
+        <span class="seq-tag green">mobile</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">02</span>
+        <div class="seq-body">
+          <div class="seq-label">POST /api/transcribe</div>
+          <div class="seq-detail">Audio blob sent as <code>multipart/form-data</code> (field: <code>audio</code>). Max 25 MB. Backend routes to Groq Whisper → returns <code>{ transcript }</code>.</div>
+        </div>
+        <span class="seq-tag blue">backend</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">03</span>
+        <div class="seq-body">
+          <div class="seq-label">POST /api/chat</div>
+          <div class="seq-detail">Client sends <code>{ patientId, message: transcript, conversationId }</code>. Backend loads patient context from SQLite + last 20 messages of history.</div>
+        </div>
+        <span class="seq-tag blue">backend</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">04</span>
+        <div class="seq-body">
+          <div class="seq-label">Groq completion</div>
+          <div class="seq-detail">Payload: <code>[system prompt] + [history] + [user message]</code> → <code>llama-3.3-70b-versatile</code>, max 300 tokens. State detection runs in parallel on the raw user message.</div>
+        </div>
+        <span class="seq-tag amber">groq</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">05</span>
+        <div class="seq-body">
+          <div class="seq-label">Persist + respond</div>
+          <div class="seq-detail">Both turns saved to <code>messages</code> table. Response returns <code>{ response, conversationId, detectedState }</code>.</div>
+        </div>
+        <span class="seq-tag blue">backend</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">06</span>
+        <div class="seq-body">
+          <div class="seq-label">TTS playback</div>
+          <div class="seq-detail"><code>expo-speech</code> reads the response aloud. If <code>detectedState === 'emergency'</code>, client also dispatches a POST to <code>/api/sos</code>.</div>
+        </div>
+        <span class="seq-tag green">mobile</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- GEOFENCING -->
+  <section class="arch-section" id="geofence">
+    <div class="section-tag">Data Flow · Location</div>
+    <h2>Geofencing engine</h2>
+    <p class="section-sub">Zone checks run entirely on-device in a background task — the backend is only contacted on breach.</p>
+
+    <div class="callout amber">
+      <div><strong>5-minute cooldown:</strong> A timestamp is persisted in <code>AsyncStorage</code> after each breach notification. The next breach is suppressed until the cooldown elapses, preventing alert spam when the patient lingers at a boundary.</div>
+    </div>
+
+    <div class="sequence">
+      <div class="seq-step">
+        <span class="seq-num">01</span>
+        <div class="seq-body">
+          <div class="seq-label">Background task registered</div>
+          <div class="seq-detail"><code>expo-task-manager</code> registers <code>remind-geofence-bg</code>. The OS keeps it alive and delivers location updates even when the app is closed.</div>
+        </div>
+        <span class="seq-tag green">mobile</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">02</span>
+        <div class="seq-body">
+          <div class="seq-label">Load zone cache</div>
+          <div class="seq-detail">Safe zones are read from <code>AsyncStorage</code> (<code>@remind_safe_zones_cache</code>) — no network call required inside the background task.</div>
+        </div>
+        <span class="seq-tag green">mobile</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">03</span>
+        <div class="seq-body">
+          <div class="seq-label">Zone geometry check</div>
+          <div class="seq-detail">
+            Circle zones: <code>haversineDistance(lat1, lng1, lat2, lng2) &lt;= radius</code>.<br>
+            Polygon zones: ray-casting — a ray from the point counts parity of polygon edge crossings.
+          </div>
+        </div>
+        <span class="seq-tag green">on-device</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">04</span>
+        <div class="seq-body">
+          <div class="seq-label">Cooldown check</div>
+          <div class="seq-detail">If breach detected, read <code>@remind_last_breach_ts</code>. If <code>now - lastBreachTs &lt; 300 000 ms</code>, suppress and return.</div>
+        </div>
+        <span class="seq-tag green">mobile</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">05</span>
+        <div class="seq-body">
+          <div class="seq-label">POST /api/location/breach</div>
+          <div class="seq-detail">Breach record inserted into <code>location_breaches</code>. <code>sendBreachNotifications(patientId)</code> fans out to all caregiver tokens.</div>
+        </div>
+        <span class="seq-tag blue">backend</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">06</span>
+        <div class="seq-body">
+          <div class="seq-label">Expo Push delivery</div>
+          <div class="seq-detail">All caregiver <code>expo_push_token</code>s fetched from <code>devices</code> table. <code>Promise.all</code> fans out simultaneously to <code>exp.host/--/api/v2/push/send</code>.</div>
+        </div>
+        <span class="seq-tag amber">expo push</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SOS -->
+  <section class="arch-section" id="sos">
+    <div class="section-tag">Data Flow · Safety</div>
+    <h2>SOS &amp; alert delivery</h2>
+    <p class="section-sub">SOS can be triggered by the patient (button tap) or automatically by the state detector. Both paths converge at the same backend endpoint.</p>
+
+    <div class="sequence">
+      <div class="seq-step">
+        <span class="seq-num">01</span>
+        <div class="seq-body">
+          <div class="seq-label">Trigger source</div>
+          <div class="seq-detail">Patient presses the SOS button on <code>HomeScreen</code>, or <code>detectedState === 'emergency'</code> returned by <code>/api/chat</code>.</div>
+        </div>
+        <span class="seq-tag red">patient</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">02</span>
+        <div class="seq-body">
+          <div class="seq-label">POST /api/sos</div>
+          <div class="seq-detail">Body: <code>{ patientId }</code>. Backend inserts a row in <code>sos_events</code> and calls <code>sendSOSNotifications(patientId)</code>.</div>
+        </div>
+        <span class="seq-tag blue">backend</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">03</span>
+        <div class="seq-body">
+          <div class="seq-label">Token lookup</div>
+          <div class="seq-detail">Query: <code>SELECT expo_push_token FROM devices WHERE patient_id = ? AND role = 'caregiver'</code>. Returns all registered caregiver devices.</div>
+        </div>
+        <span class="seq-tag blue">sqlite</span>
+      </div>
+      <div class="seq-step">
+        <span class="seq-num">04</span>
+        <div class="seq-body">
+          <div class="seq-label">Fan-out notifications</div>
+          <div class="seq-detail"><code>Promise.all</code> fires one push per token simultaneously. Title: <em>SOS Alert</em>. Body: <em>Patient needs help!</em>. Payload includes <code>type: 'sos'</code>.</div>
+        </div>
+        <span class="seq-tag amber">expo push</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- LLM INTEGRATION -->
+  <section class="arch-section" id="llm">
+    <div class="section-tag">Intelligence · LLM</div>
+    <h2>LLM integration</h2>
+    <p class="section-sub">Every chat turn sends a fully assembled context payload to Groq. The system prompt is rebuilt from the database on every request — no stale cache.</p>
+
+    <div class="callout">
+      <div><strong>Payload structure:</strong> <code>[system prompt]</code> · full patient context injected fresh from SQLite<br>+ <code>[history]</code> · last 20 messages of this conversation<br>+ <code>[user message]</code> · current patient utterance. Model: <code>llama-3.3-70b-versatile</code>, max 300 tokens.</div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>System prompt field</th><th>Source</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>name, age, address</td><td><code>patient_context</code> table</td></tr>
+          <tr><td>language (Hebrew / English)</td><td><code>patient_context.language</code> — LLM is instructed to respond only in this language</td></tr>
+          <tr><td>family</td><td>JSON array: <code>[{ name, relation }]</code></td></tr>
+          <tr><td>medications</td><td>JSON array — injected for context, model instructed never to mention them</td></tr>
+          <tr><td>baseline_rules</td><td>Caregiver-set rules for AI behaviour</td></tr>
+          <tr><td>personality_notes, calm_phrases</td><td>Caregiver notes on what comforts the patient</td></tr>
+          <tr><td>favorite_topics, avoid_topics</td><td>JSON arrays — topics to engage or avoid</td></tr>
+          <tr><td>current location</td><td>Name of active safe zone (or "outside all zones") injected at request time</td></tr>
+          <tr><td>ALZHEIMER_RULES</td><td>Loaded from <code>ALZHEIMER_RULES.md</code> at server start — clinical care guidelines appended to every prompt</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- STATE DETECTION -->
+  <section class="arch-section" id="state">
+    <div class="section-tag">Intelligence · Safety</div>
+    <h2>State detection</h2>
+    <p class="section-sub">A keyword scanner runs on the patient's raw message before the LLM responds. Emergency takes priority over confusion. The result travels alongside the LLM reply to the client.</p>
+
+    <div class="kw-grid">
+      <div class="kw-card">
+        <div class="kw-header emergency"><span class="kw-dot"></span>Emergency keywords → <code>emergency</code></div>
+        <div class="kw-body">
+          <span class="kw-pill">emergency</span><span class="kw-pill">help</span><span class="kw-pill">hurt</span><span class="kw-pill">pain</span><span class="kw-pill">fell</span><span class="kw-pill">danger</span><span class="kw-pill">please help</span>
+          <span class="kw-pill heb">עזרה</span><span class="kw-pill heb">חירום</span><span class="kw-pill heb">כואב</span><span class="kw-pill heb">כואבת</span><span class="kw-pill heb">נפלתי</span><span class="kw-pill heb">סכנה</span><span class="kw-pill heb">עזרו לי</span><span class="kw-pill heb">לא טוב לי</span>
+        </div>
+      </div>
+      <div class="kw-card">
+        <div class="kw-header confusion"><span class="kw-dot"></span>Confusion keywords → <code>confused</code></div>
+        <div class="kw-body">
+          <span class="kw-pill">lost</span><span class="kw-pill">scared</span><span class="kw-pill">don't know</span><span class="kw-pill">where am i</span><span class="kw-pill">confused</span><span class="kw-pill">afraid</span><span class="kw-pill">alone</span><span class="kw-pill">can't remember</span>
+          <span class="kw-pill heb">אבוד</span><span class="kw-pill heb">אבודה</span><span class="kw-pill heb">מפוחד</span><span class="kw-pill heb">לא יודע</span><span class="kw-pill heb">איפה אני</span><span class="kw-pill heb">לבד</span><span class="kw-pill heb">לא זוכר</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- DATABASE SCHEMA -->
+  <section class="arch-section" id="schema">
+    <div class="section-tag">Data · SQLite</div>
+    <h2>Database schema</h2>
+    <p class="section-sub">Single file: <code>remind.db</code>. All reads/writes via better-sqlite3's synchronous API — no async overhead, no connection pool.</p>
+
+    <div class="table-wrap" style="margin-bottom:16px;">
+      <table>
+        <thead><tr><th>Table</th><th>Key columns</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td>patients</td><td>id, name, age, created_at</td><td>Patient registry</td></tr>
+          <tr><td>patient_context</td><td>patient_id, name, age, language, family <code>JSON</code>, medications <code>JSON</code>, baseline_rules, personality_notes, calm_phrases, favorite_topics <code>JSON</code>, avoid_topics <code>JSON</code></td><td>Full AI context profile per patient</td></tr>
+          <tr><td>conversations</td><td>id, patient_id, started_at</td><td>Conversation sessions</td></tr>
+          <tr><td>messages</td><td>id, conversation_id, role, content, timestamp</td><td>Per-turn history; last 20 sent to LLM</td></tr>
+          <tr><td>devices</td><td>patient_id, expo_push_token, role</td><td>Push token registry for SOS fan-out</td></tr>
+          <tr><td>sos_events</td><td>patient_id, triggered_at, resolved, resolved_at</td><td>SOS log; caregivers resolve via API</td></tr>
+          <tr><td>safe_zones</td><td>patient_id, name, type, latitude, longitude, radius, coordinates <code>JSON</code></td><td>Circle and polygon zone definitions</td></tr>
+          <tr><td>location_breaches</td><td>patient_id, latitude, longitude, breached_at</td><td>Historical breach log</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+</div>
+
+<script>
+// Highlight active nav link on scroll
+const links = Array.from(document.querySelectorAll('.nav-link'));
+const sections = links.map(l => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      links.forEach(l => l.classList.remove('active'));
+      const link = links.find(l => l.getAttribute('href') === '#' + e.target.id);
+      if (link) link.classList.add('active');
+    }
+  });
+}, { rootMargin: '-30% 0px -60% 0px' });
+sections.forEach(s => io.observe(s));
+</script>
