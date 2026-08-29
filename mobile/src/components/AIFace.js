@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Animated, Easing, StyleSheet, Platform } from 'react-native';
 import { colors } from '../constants/colors';
 
@@ -98,21 +98,22 @@ function Eye({ scaleY, glowOpacity, glowColor, irisColor, irisScale, pupilX, pup
 
 // ── Eyebrow — thin, friendly outward tilt ─────────────────────────────────────
 
-function Eyebrow({ W, H, browsY, tilt = 0 }) {
+function Eyebrow({ W, H, browsY, tiltAnim }) {
+  const rotateStr = tiltAnim.interpolate({ inputRange: [-20, 20], outputRange: ['-20deg', '20deg'] });
   return (
     <Animated.View style={{
       width: W, height: H,
       borderTopLeftRadius: W, borderTopRightRadius: W,
       borderTopWidth: 2, borderLeftWidth: 0, borderRightWidth: 0, borderBottomWidth: 0,
       borderColor: '#2C1810',
-      transform: [{ translateY: browsY }, { rotate: `${tilt}deg` }],
+      transform: [{ translateY: browsY }, { rotate: rotateStr }],
     }} />
   );
 }
 
 // ── Mouth — simple gentle arc like the reference ──────────────────────────────
 
-function Mouth({ state, mini }) {
+function Mouth({ state, mini, isAnnoyed }) {
   const baseW = mini ? 12 : 28;
   const baseH = mini ? 6  : 12;
   const bw    = mini ? 2  : 2.5;
@@ -122,6 +123,19 @@ function Mouth({ state, mini }) {
       <View style={{
         width: baseW * 0.55, height: bw, borderRadius: bw,
         backgroundColor: '#9B72E8', marginTop: mini ? 4 : 9,
+      }} />
+    );
+  }
+
+  if (isAnnoyed && state === 'idle') {
+    const fw = baseW * 0.80;
+    const fh = baseH * 0.80;
+    return (
+      <View style={{
+        width: fw, height: fh, borderRadius: fw / 2, borderWidth: bw,
+        borderBottomColor: 'transparent',
+        borderLeftColor: '#B85C38', borderRightColor: '#B85C38', borderTopColor: '#B85C38',
+        marginTop: mini ? 5 : 11,
       }} />
     );
   }
@@ -164,43 +178,117 @@ export default function AIFace({ micState = 'idle', mini = false }) {
   const CHEEK_W    = mini ? 12 : 24;
   const CHEEK_H    = mini ? 6  : 11;
 
-  const leftScaleY   = useRef(new Animated.Value(1)).current;
-  const rightScaleY  = useRef(new Animated.Value(1)).current;
-  const irisScale    = useRef(new Animated.Value(1)).current;
-  const pupilX       = useRef(new Animated.Value(0)).current;
-  const pupilY       = useRef(new Animated.Value(0)).current;
-  const glowOpacity  = useRef(new Animated.Value(0)).current;
-  const cheekOpacity = useRef(new Animated.Value(0.18)).current;
-  const browsY       = useRef(new Animated.Value(0)).current;
-  const bounceY      = useRef(new Animated.Value(0)).current;
-  const sparkleOp1   = useRef(new Animated.Value(0)).current;
-  const sparkleOp2   = useRef(new Animated.Value(0)).current;
-  const sparkleOp3   = useRef(new Animated.Value(0)).current;
+  const [isAnnoyed, setIsAnnoyed] = useState(false);
 
-  const loopRef      = useRef(null);
-  const blinkRef     = useRef(null);
-  const driftRef     = useRef(null);
-  const blinkGenRef  = useRef(0);
-  const driftGenRef  = useRef(0);
-  const faceRef      = useRef(null);
-  const faceCenterRef = useRef({ x: 0, y: 0 });
-  const trackingRef  = useRef(true);
+  const leftScaleY      = useRef(new Animated.Value(1)).current;
+  const rightScaleY     = useRef(new Animated.Value(1)).current;
+  const irisScale       = useRef(new Animated.Value(1)).current;
+  const pupilX          = useRef(new Animated.Value(0)).current;
+  const pupilY          = useRef(new Animated.Value(0)).current;
+  const glowOpacity     = useRef(new Animated.Value(0)).current;
+  const cheekOpacity    = useRef(new Animated.Value(0.18)).current;
+  const browsY          = useRef(new Animated.Value(0)).current;
+  const bounceY         = useRef(new Animated.Value(0)).current;
+  const sparkleOp1      = useRef(new Animated.Value(0)).current;
+  const sparkleOp2      = useRef(new Animated.Value(0)).current;
+  const sparkleOp3      = useRef(new Animated.Value(0)).current;
+  const leftBrowTilt    = useRef(new Animated.Value(-7)).current;
+  const rightBrowTilt   = useRef(new Animated.Value(7)).current;
+
+  const loopRef         = useRef(null);
+  const blinkRef        = useRef(null);
+  const driftRef        = useRef(null);
+  const blinkGenRef     = useRef(0);
+  const driftGenRef     = useRef(0);
+  const faceRef         = useRef(null);
+  const faceCenterRef   = useRef({ x: 0, y: 0 });
+  const trackingRef     = useRef(true);
+  const isAnnoyedRef    = useRef(false);
+  const annoyedCoolRef  = useRef(null);
+  const lastMouseRef    = useRef({ x: 0, y: 0, t: 0 });
+  const fastStartRef    = useRef(null);
+  const micStateRef     = useRef(micState);
+  const setIsAnnoyedFn  = useRef(setIsAnnoyed);
+
+  useEffect(() => { micStateRef.current = micState; }, [micState]);
+  useEffect(() => { setIsAnnoyedFn.current = setIsAnnoyed; }, []);
+
+  const VELOCITY_THRESHOLD = 1.1; // px/ms — fast swipe
+  const RELEASE_DELAY_MS   = 1800;
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const handler = (e) => {
-      if (!trackingRef.current) return;
-      const { x: cx, y: cy } = faceCenterRef.current;
-      if (!cx || !cy) return;
-      const tx = Math.max(-MAX_PUPIL, Math.min(MAX_PUPIL, ((e.pageX - cx) / 80) * MAX_PUPIL));
-      const ty = Math.max(-MAX_PUPIL, Math.min(MAX_PUPIL, ((e.pageY - cy) / 80) * MAX_PUPIL));
-      Animated.parallel([
-        Animated.spring(pupilX, { toValue: tx, useNativeDriver: true, tension: 120, friction: 10 }),
-        Animated.spring(pupilY, { toValue: ty, useNativeDriver: true, tension: 120, friction: 10 }),
-      ]).start();
+      const now = Date.now();
+      const last = lastMouseRef.current;
+      const dist = Math.sqrt((e.pageX - last.x) ** 2 + (e.pageY - last.y) ** 2);
+      const dt   = Math.max(now - last.t, 1);
+      const vel  = dist / dt;
+      lastMouseRef.current = { x: e.pageX, y: e.pageY, t: now };
+
+      // Pupil tracking when not annoyed and idle
+      if (trackingRef.current && !isAnnoyedRef.current) {
+        const { x: cx, y: cy } = faceCenterRef.current;
+        if (cx && cy) {
+          const tx = Math.max(-MAX_PUPIL, Math.min(MAX_PUPIL, ((e.pageX - cx) / 80) * MAX_PUPIL));
+          const ty = Math.max(-MAX_PUPIL, Math.min(MAX_PUPIL, ((e.pageY - cy) / 80) * MAX_PUPIL));
+          Animated.parallel([
+            Animated.spring(pupilX, { toValue: tx, useNativeDriver: true, tension: 120, friction: 10 }),
+            Animated.spring(pupilY, { toValue: ty, useNativeDriver: true, tension: 120, friction: 10 }),
+          ]).start();
+        }
+      }
+
+      // Annoyance: requires 5 continuous seconds of fast shaking (idle only)
+      if (micStateRef.current === 'idle') {
+        if (vel > VELOCITY_THRESHOLD) {
+          clearTimeout(annoyedCoolRef.current);
+          annoyedCoolRef.current = null;
+
+          if (fastStartRef.current === null) fastStartRef.current = now;
+
+          if (now - fastStartRef.current >= 5000 && !isAnnoyedRef.current) {
+            isAnnoyedRef.current = true;
+            setIsAnnoyedFn.current(true);
+            Animated.parallel([
+              Animated.spring(leftBrowTilt,  { toValue: 13,   useNativeDriver: true, tension: 180, friction: 7 }),
+              Animated.spring(rightBrowTilt, { toValue: -13,  useNativeDriver: true, tension: 180, friction: 7 }),
+              Animated.spring(browsY,        { toValue: 6,    useNativeDriver: true, tension: 180, friction: 7 }),
+              Animated.spring(leftScaleY,    { toValue: 0.72, useNativeDriver: true, tension: 180, friction: 7 }),
+              Animated.spring(rightScaleY,   { toValue: 0.72, useNativeDriver: true, tension: 180, friction: 7 }),
+              Animated.spring(cheekOpacity,  { toValue: 0.32, useNativeDriver: true, tension: 120, friction: 8 }),
+              Animated.spring(pupilX,        { toValue: 0,    useNativeDriver: true, tension: 140, friction: 10 }),
+              Animated.spring(pupilY,        { toValue: 0,    useNativeDriver: true, tension: 140, friction: 10 }),
+            ]).start();
+          }
+        } else {
+          // Movement slowed — reset the sustain counter
+          fastStartRef.current = null;
+
+          // Schedule release if currently annoyed and no release already pending
+          if (isAnnoyedRef.current && !annoyedCoolRef.current) {
+            annoyedCoolRef.current = setTimeout(() => {
+              annoyedCoolRef.current = null;
+              isAnnoyedRef.current = false;
+              setIsAnnoyedFn.current(false);
+              Animated.parallel([
+                Animated.spring(leftBrowTilt,  { toValue: -7,   useNativeDriver: true, tension: 80, friction: 12 }),
+                Animated.spring(rightBrowTilt, { toValue: 7,    useNativeDriver: true, tension: 80, friction: 12 }),
+                Animated.spring(browsY,        { toValue: 0,    useNativeDriver: true, tension: 80, friction: 12 }),
+                Animated.spring(leftScaleY,    { toValue: 1,    useNativeDriver: true, tension: 80, friction: 12 }),
+                Animated.spring(rightScaleY,   { toValue: 1,    useNativeDriver: true, tension: 80, friction: 12 }),
+                Animated.spring(cheekOpacity,  { toValue: 0.18, useNativeDriver: true, tension: 80, friction: 12 }),
+              ]).start();
+            }, RELEASE_DELAY_MS);
+          }
+        }
+      }
     };
     window.addEventListener('mousemove', handler);
-    return () => window.removeEventListener('mousemove', handler);
+    return () => {
+      window.removeEventListener('mousemove', handler);
+      clearTimeout(annoyedCoolRef.current);
+    };
   }, []);
 
   const stopAll = () => {
@@ -209,6 +297,12 @@ export default function AIFace({ micState = 'idle', mini = false }) {
     loopRef.current?.stop(); loopRef.current = null;
     clearTimeout(blinkRef.current); blinkRef.current = null;
     clearTimeout(driftRef.current); driftRef.current = null;
+    clearTimeout(annoyedCoolRef.current); annoyedCoolRef.current = null;
+    fastStartRef.current = null;
+    if (isAnnoyedRef.current) {
+      isAnnoyedRef.current = false;
+      setIsAnnoyedFn.current(false);
+    }
   };
 
   const doBlink = (onDone) => {
@@ -274,12 +368,14 @@ export default function AIFace({ micState = 'idle', mini = false }) {
       trackingRef.current = true;
       fadeSparkles(0).start();
       Animated.parallel([
-        Animated.timing(leftScaleY,   { toValue: 1,    duration: 240, useNativeDriver: true }),
-        Animated.timing(rightScaleY,  { toValue: 1,    duration: 240, useNativeDriver: true }),
-        Animated.timing(irisScale,    { toValue: 1,    duration: 240, useNativeDriver: true }),
-        Animated.timing(glowOpacity,  { toValue: 0,    duration: 300, useNativeDriver: true }),
-        Animated.timing(cheekOpacity, { toValue: 0.18, duration: 300, useNativeDriver: true }),
-        Animated.timing(browsY,       { toValue: 0,    duration: 300, useNativeDriver: true }),
+        Animated.timing(leftScaleY,    { toValue: 1,    duration: 240, useNativeDriver: true }),
+        Animated.timing(rightScaleY,   { toValue: 1,    duration: 240, useNativeDriver: true }),
+        Animated.timing(irisScale,     { toValue: 1,    duration: 240, useNativeDriver: true }),
+        Animated.timing(glowOpacity,   { toValue: 0,    duration: 300, useNativeDriver: true }),
+        Animated.timing(cheekOpacity,  { toValue: 0.18, duration: 300, useNativeDriver: true }),
+        Animated.timing(browsY,        { toValue: 0,    duration: 300, useNativeDriver: true }),
+        Animated.timing(leftBrowTilt,  { toValue: -7,   duration: 300, useNativeDriver: true }),
+        Animated.timing(rightBrowTilt, { toValue: 7,    duration: 300, useNativeDriver: true }),
       ]).start(() => { scheduleIdleBlink(); scheduleIdleDrift(); });
       loopRef.current = Animated.loop(Animated.sequence([
         Animated.timing(bounceY, { toValue: mini ? -1.5 : -3, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
@@ -393,10 +489,10 @@ export default function AIFace({ micState = 'idle', mini = false }) {
         {/* Eyebrows */}
         <View style={{ flexDirection: 'row', gap, marginBottom: mini ? -4 : -8 }}>
           <View style={{ width: glowSize, alignItems: 'center' }}>
-            <Eyebrow W={BROW_W} H={BROW_H} browsY={browsY} tilt={-7} />
+            <Eyebrow W={BROW_W} H={BROW_H} browsY={browsY} tiltAnim={leftBrowTilt} />
           </View>
           <View style={{ width: glowSize, alignItems: 'center' }}>
-            <Eyebrow W={BROW_W} H={BROW_H} browsY={browsY} tilt={7} />
+            <Eyebrow W={BROW_W} H={BROW_H} browsY={browsY} tiltAnim={rightBrowTilt} />
           </View>
         </View>
 
@@ -428,7 +524,7 @@ export default function AIFace({ micState = 'idle', mini = false }) {
         </View>
 
         {/* Mouth */}
-        <Mouth state={micState} mini={mini} />
+        <Mouth state={micState} mini={mini} isAnnoyed={isAnnoyed} />
       </Animated.View>
     </View>
   );

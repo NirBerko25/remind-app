@@ -588,7 +588,7 @@ export default function PatientHomeScreen() {
 
       {/* ── Full-screen gradient background ── */}
       <LinearGradient
-        colors={['#DFF0FF', '#EBF1FA']}
+        colors={['#FFF8F2', '#FDE8D8']}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFillObject}
@@ -605,9 +605,9 @@ export default function PatientHomeScreen() {
       </View>
 
       {/* ── AI Avatar card ── */}
-      <View style={styles.avatarSection}>
+      <View style={messages.length > 0 ? styles.avatarSectionMini : styles.avatarSection}>
         <LinearGradient
-          colors={['#E8F2FF', '#F4F7FC']}
+          colors={messages.length > 0 ? ['#E8F2FF', '#F4F7FC'] : ['#FFF0E6', '#FDDDD0']}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
           style={[
@@ -617,12 +617,12 @@ export default function PatientHomeScreen() {
         >
           <AIFace micState={micState} mini={messages.length > 0} />
         </LinearGradient>
-        <View style={styles.avatarMeta}>
+        <View style={messages.length > 0 ? styles.avatarMetaMini : styles.avatarMeta}>
           <Text style={styles.greetingName}>
             Hi, {patientContext?.name || patientName || 'Friend'}!
           </Text>
           <Text style={styles.stateText}>{stateLabel}</Text>
-          <Text style={styles.dateSmall}>{getCurrentDate()}</Text>
+          {messages.length === 0 && <Text style={styles.dateSmall}>{getCurrentDate()}</Text>}
         </View>
       </View>
 
@@ -1012,28 +1012,34 @@ const styles = StyleSheet.create({
     borderColor: colors.borderLight,
   },
   exitText: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
-  topClock: { fontSize: 34, fontWeight: '300', color: colors.text, letterSpacing: 1 },
+  topClock: { fontSize: 34, fontWeight: '300', color: '#7A4E3A', letterSpacing: 1 },
 
   // Avatar section
   avatarSection: {
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 6,
+    paddingTop: 4,
+  },
+  avatarSectionMini: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingBottom: 10,
-    gap: 16,
+    paddingBottom: 8,
+    gap: 14,
   },
   avatarBubble: {
-    borderRadius: 48,
-    padding: 22,
+    borderRadius: 52,
+    padding: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderLight,
+    borderWidth: 1.5,
+    borderColor: 'rgba(195,130,90,0.2)',
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 10,
   },
   avatarBubbleMini: {
     borderRadius: 32,
@@ -1049,23 +1055,27 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 5,
   },
-  avatarMeta: { flex: 1 },
+  avatarMeta: {
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  avatarMetaMini: { flex: 1 },
   greetingName: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '700',
-    color: colors.text,
+    color: '#B85C38',
     letterSpacing: 0.2,
   },
   stateText: {
     fontSize: 15,
-    color: colors.primary,
+    color: '#9E7060',
     fontWeight: '500',
     marginTop: 3,
   },
   dateSmall: {
     fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
+    color: '#B09080',
+    marginTop: 4,
   },
 
   // Care alert
@@ -1087,33 +1097,29 @@ const styles = StyleSheet.create({
   messagesContainer: { flex: 1, paddingHorizontal: 12 },
   messagesContent: { paddingVertical: 16, flexGrow: 1, justifyContent: 'flex-end' },
 
-  // Info cards — centered wrapping grid
+  // Info cards — single-column pill style
   infoGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignContent: 'flex-start',
-    paddingHorizontal: 12,
+    flexDirection: 'column',
+    paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 4,
-    gap: 12,
+    gap: 10,
   },
   infoCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    width: 160,
-    height: 170,
+    backgroundColor: '#FFFAF6',
+    borderRadius: 28,
+    width: '100%',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: '#000',
+    borderColor: 'rgba(195,130,90,0.15)',
+    shadowColor: '#C08060',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
+    shadowOpacity: 0.10,
+    shadowRadius: 12,
     elevation: 3,
   },
   infoCardAccent: {
-    height: 4,
+    height: 0,
     width: '100%',
   },
   infoCardInner: {
@@ -1123,7 +1129,7 @@ const styles = StyleSheet.create({
   infoCardTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: colors.primary,
+    color: '#B85C38',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
   },
